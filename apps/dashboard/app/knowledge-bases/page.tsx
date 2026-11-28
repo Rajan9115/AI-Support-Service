@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { apiRequest, type KnowledgeBaseItem } from "../../lib/api-client";
 
 export default function KnowledgeBasesPage() {
@@ -12,22 +12,29 @@ export default function KnowledgeBasesPage() {
   const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const loadKnowledgeBases = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await apiRequest<KnowledgeBaseItem[]>("/v1/knowledge-bases");
-      setItems(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load knowledge bases.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    void loadKnowledgeBases();
-  }, [loadKnowledgeBases]);
+    let cancelled = false;
+    async function fetchKnowledgeBases() {
+      try {
+        const data = await apiRequest<KnowledgeBaseItem[]>("/v1/knowledge-bases");
+        if (!cancelled) {
+          setItems(data);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load knowledge bases.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+    void fetchKnowledgeBases();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
