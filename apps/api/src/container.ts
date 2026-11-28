@@ -90,8 +90,7 @@ export function createV1Modules(params: {
   });
 
   const storage =
-    params.storage ??
-    new LocalPrivateObjectStorage(".storage/private", params.sessionSecret);
+    params.storage ?? new LocalPrivateObjectStorage(".storage/private", params.sessionSecret);
 
   const knowledgeBaseService = new KnowledgeBaseService({
     knowledgeBases: repositories.knowledgeBases,
