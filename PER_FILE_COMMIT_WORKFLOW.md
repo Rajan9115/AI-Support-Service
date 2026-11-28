@@ -1,16 +1,84 @@
-# ResolveAI — Per-File Git Commit Workflow
+# ResolveAI — Phase-Based, Human-Readable Git Commit Workflow
 
 ## Purpose
 
-This document defines the mandatory Git workflow for Antigravity during every development phase of ResolveAI.
+Antigravity must maintain a realistic, professional Git history throughout ResolveAI development.
 
-**Every file created or modified by Antigravity must be included in its own meaningful Git commit.** Do not combine multiple changed files into one commit. This rule applies to application code, tests, configuration, scripts, migrations, documentation, and other project files.
+**Do not create one commit per file.** Commit related files together when a meaningful feature or engineering milestone is complete. Each phase should normally produce multiple focused commits—not dozens of tiny commits and not one oversized commit at the end.
 
-Use **npm** as the package manager. Do not use pnpm, yarn, or bun unless the project owner explicitly changes this requirement.
+Use **npm only**. Do not use pnpm, yarn, or bun unless the project owner explicitly changes this requirement.
 
-## 1. Before Starting Work
+## 1. What a Good Commit Looks Like
 
-Before editing any file, inspect the repository and current Git state:
+A commit message should describe a meaningful piece of completed work, as a human developer would write it.
+
+Examples:
+
+```text
+chore(db): configure MongoDB connection
+feat(web): implement responsive landing page
+feat(auth): add organization registration and login
+feat(projects): implement project creation and management
+feat(knowledge): add knowledge base management
+feat(ingestion): implement document upload pipeline
+feat(ai): integrate Gemini provider
+feat(rag): add vector search retrieval
+feat(widget): add embeddable chat widget
+test(auth): add authentication integration tests
+docs(api): document project endpoints
+```
+
+These are examples only. Use a message only when the work has actually been implemented. Do not claim a feature is complete if only a placeholder or scaffold exists.
+
+Avoid vague messages such as `update files`, `changes`, `fix stuff`, `phase 1 done`, or `final commit`.
+
+## 2. When to Commit
+
+Create a commit after completing a coherent implementation milestone, for example:
+
+- MongoDB connection and database configuration are implemented and verified.
+- The landing page is implemented and responsive behavior is checked.
+- Authentication APIs, validation, and related tests are implemented.
+- Organization and project management are implemented as a coherent feature.
+- A knowledge-base upload flow works end to end.
+- A test suite is added for a completed feature.
+- A deployment or environment configuration milestone is completed.
+
+Do not commit every small edit, file save, or incomplete intermediate state. Do not wait until the whole phase is finished and put all changes into one giant commit.
+
+A single commit may contain multiple related files when they collectively implement one logical feature. Keep unrelated features in separate commits.
+
+## 3. Recommended Development Cycle
+
+For each logical milestone:
+
+1. Inspect the repository and current Git status.
+2. Implement one coherent feature or engineering task.
+3. Update relevant tests and documentation.
+4. Run applicable checks.
+5. Review the complete diff.
+6. Stage only files belonging to that logical change.
+7. Create a descriptive commit.
+8. Verify the commit with `git log` and inspect the working tree.
+9. Continue to the next milestone.
+
+Example initial-foundation phase history:
+
+```text
+chore(repo): initialize npm monorepo structure
+chore(config): add shared TypeScript and lint configuration
+chore(db): configure MongoDB connection
+feat(web): implement responsive landing page
+feat(api): add Express server bootstrap and health endpoint
+test(api): add health endpoint tests
+docs(setup): document local development environment
+```
+
+This sequence is illustrative, not mandatory. Commit only work that belongs to the active phase and is genuinely complete.
+
+## 4. Git Safety Rules
+
+Before starting development, inspect:
 
 ```bash
 git status --short
@@ -18,101 +86,63 @@ git branch --show-current
 git log -5 --oneline
 ```
 
-Then:
+Requirements:
 
-1. Read `AGENTS.md`, this workflow, and the active phase requirements.
-2. Identify existing user changes and preserve them.
-3. Confirm the current branch.
-4. Do not overwrite, stage, commit, or otherwise modify pre-existing user changes.
-5. Create or modify only files needed for the current task.
+- Preserve pre-existing user changes.
+- Never stage unrelated files.
+- Prefer explicit paths when staging; do not blindly run `git add .` or `git add -A`.
+- Review `git diff` and `git diff --cached` before committing.
+- Never commit secrets, credentials, tokens, private keys, real `.env` files, caches, or build output.
+- Commit a safe `.env.example` when appropriate, never real credentials.
+- Do not create empty commits or commit incomplete, broken intermediate work.
+- Do not amend, rebase, squash, reset, force-push, or rewrite history unless explicitly authorized.
+- Do not push unless the project owner asks.
+- Do not bypass Git hooks or required checks to force a commit through.
+- If existing changes have unclear ownership, stop and ask before staging or committing.
 
-If the working tree already contains changes, inspect and identify their ownership before proceeding. If ownership is unclear, stop and ask the project owner.
+## 5. Commit Message Format
 
-## 2. Mandatory Per-File Commit Rule
-
-For **each individual file** Antigravity creates or modifies:
-
-1. Finish the changes to that file.
-2. Review the file diff.
-3. Run relevant validation for the change where practical.
-4. Stage only that exact file.
-5. Review the staged diff.
-6. Create one meaningful commit containing that single file.
-7. Verify the commit and working-tree state before moving to the next file.
-
-Example:
-
-```bash
-git add apps/api/src/modules/projects/project.controller.ts
-git diff --cached --check
-git diff --cached
-git commit -m "feat(api): add project controller"
-
-git add apps/api/src/modules/projects/project.service.ts
-git diff --cached --check
-git diff --cached
-git commit -m "feat(api): add project service"
-```
-
-The examples are illustrative. Use the actual paths and accurate commit messages for the repository.
-
-### Strict requirements
-
-- One changed file per commit.
-- Every newly created file must receive its own commit.
-- Every modified existing file must receive its own commit.
-- If the same file needs further edits later, create another commit for that later change after reviewing it.
-- Do not create empty commits.
-- Do not make meaningless commits just to satisfy the rule; each commit must represent a real, reviewable change to that one file.
-- Do not stage the entire repository with `git add .` or `git add -A`.
-- Do not include unrelated files in a commit.
-- Do not commit files that belong to the user or another contributor unless explicitly authorized.
-- Do not commit secrets, credentials, tokens, private keys, local environment files, build output, or generated artifacts that should be ignored.
-- If a file should not be committed (for example, a local `.env` file), do not commit it. Explain the exception in the report and ensure the appropriate safe example/configuration file is committed if required.
-- If a single logical feature spans multiple files, create separate commits for each file. Keep the commits in a sensible dependency order.
-- Do not amend, rebase, squash, reset, force-push, or rewrite existing history unless the project owner explicitly authorizes it.
-- Do not push commits unless the project owner explicitly asks.
-
-## 3. Commit Message Convention
-
-Use Conventional Commits. Each commit message must describe the change in its one committed file.
-
-Format:
+Use Conventional Commits:
 
 ```text
-<type>(<scope>): <specific change>
+<type>(<scope>): <clear description of completed work>
 ```
 
-Allowed types include:
+Suggested types:
 
 - `feat` — new functionality
 - `fix` — bug fix
-- `refactor` — code restructuring without behavior change
+- `refactor` — restructuring without intended behavior change
 - `perf` — performance improvement
-- `test` — tests or test-related changes
+- `test` — tests
 - `docs` — documentation
-- `chore` — maintenance or configuration
+- `chore` — tooling, configuration, maintenance
 - `build` — build system or dependencies
 - `ci` — CI pipeline changes
-- `security` — security-related improvement
+- `security` — security improvements
 
-Examples:
+Messages should be concise, natural, specific, and truthful.
 
-```text
-feat(auth): add login request validation
-test(auth): add login service unit tests
-docs(api): document project endpoints
-chore(config): add api environment example
-fix(widget): handle empty assistant response
-```
+## 6. End-of-Phase Procedure
 
-Avoid vague messages such as `update`, `changes`, `fixes`, or `initial commit`.
+At the end of each phase:
 
-## 4. Validation — Use npm
+1. Check the phase acceptance criteria in `IMPLEMENTATION_ROADMAP.md`.
+2. Confirm completed work has been committed in meaningful logical commits.
+3. Review the phase commit history.
+4. Run all applicable validation scripts.
+5. Inspect `git status --short`.
+6. Commit remaining completed changes in appropriate logical groups.
+7. Do not create a generic `phase complete` commit just to mark the phase finished.
+8. Do not claim the phase is complete if required work, validation, or commits remain outstanding.
 
-Inspect the relevant `package.json` files and run only scripts that are actually defined. Do not assume every package has every script.
+A phase should normally have several focused commits, each describing a real feature or engineering milestone.
 
-Common commands, when the scripts exist:
+## 7. Validation — npm Only
+
+Inspect relevant `package.json` files and run only scripts that are actually defined.
+
+Common checks, when available:
 
 ```bash
 npm run lint
@@ -121,78 +151,25 @@ npm test
 npm run build
 ```
 
-For a monorepo, run the relevant checks in the affected workspace/package using the repository's actual npm workspace configuration and scripts.
+For a monorepo, use the actual npm workspace configuration and scripts for affected packages.
 
-Rules:
+- Use npm, not pnpm, yarn, or bun.
+- If a script does not exist, report `not run — script not defined`.
+- Report failures accurately.
+- Never claim a check passed unless it was executed successfully.
+- Run focused checks during development and broader checks before phase completion.
 
-- Run focused tests and checks for the file or feature being changed.
-- Run broader phase-level checks before declaring the phase complete.
-- Never report a check as passed unless it was executed successfully.
-- If a script is missing, report `not run — script not defined`.
-- If a check fails, report the failure accurately and do not hide it.
-- Do not use pnpm, yarn, or bun.
+## 8. Required Implementation Report
 
-## 5. File Handling and Special Cases
-
-### New files
-
-Create, review, validate as applicable, stage, and commit each new file individually.
-
-### Modified files
-
-Inspect the diff to ensure it contains only the intended change. Stage and commit that file individually.
-
-### Deleted files
-
-A deletion is also a file change. Review the deletion, stage only that path, and create a dedicated commit for it. Report the deletion clearly.
-
-### Renamed or moved files
-
-Treat a rename/move as one file operation. Review the detected rename and its content diff, stage only the relevant path or paths, and create a dedicated commit for that rename/move. Do not accidentally include unrelated changes.
-
-### Generated files and lockfiles
-
-Do not commit transient build output, caches, logs, or generated files that are not intended to be version-controlled. When a dependency change legitimately updates `package-lock.json`, commit `package.json` and `package-lock.json` separately under this per-file policy, with clear messages.
-
-### Formatting and automated edits
-
-If formatting or code-generation tools modify multiple files, inspect every changed path. Commit each eligible file separately. Never blindly stage all formatter or generator output.
-
-### Blocked commit
-
-If a file cannot be committed because of a hook failure, validation failure, merge conflict, permission issue, or another blocker:
-
-1. Do not bypass hooks or force the commit.
-2. Record the exact file and reason.
-3. Fix the issue if it is safe and within scope; otherwise stop and report it.
-4. Leave the file's state visible and explain it in the final report.
-
-## 6. Phase Completion Procedure
-
-At the end of each development phase:
-
-1. Compare the final working tree against the initial Git status.
-2. Inspect every changed path using `git status --short`.
-3. Confirm every Antigravity-created or Antigravity-modified eligible file has its own commit.
-4. Confirm no unrelated user changes were included.
-5. Review the phase's commit history with `git log`.
-6. Run all applicable phase-level npm validation scripts.
-7. Check the final working-tree state.
-8. Report any uncommitted changes, failed checks, or intentionally uncommitted files.
-
-A phase is **not complete** merely because code was written. It is complete only when its acceptance criteria and required validation are satisfied, and all eligible Antigravity file changes have been individually committed.
-
-## 7. Required Implementation Report
-
-At the end of every task and phase, provide this report:
+At the end of every phase, provide:
 
 ```text
 Implementation:
 - Concise description of completed work.
 
 Files changed:
-- path/to/file — created / modified / deleted / renamed
-- path/to/another-file — created / modified / deleted / renamed
+- path/to/file
+- path/to/another-file
 
 Validation:
 - npm run lint — passed / failed / not run
@@ -201,41 +178,24 @@ Validation:
 - npm run build — passed / failed / not run
 
 Git commits:
-- <hash> — <exact commit message> — <file path>
-- <hash> — <exact commit message> — <file path>
+- <hash> — <exact commit message>
+- <hash> — <exact commit message>
+- <hash> — <exact commit message>
 
 Git:
 - Working tree: clean / remaining changes explained
-- Uncommitted Antigravity changes: none / list with reasons
 - User changes preserved: yes / explanation
 
 Notes:
-- Known limitations, failed checks, blocked commits, or follow-up work.
+- Known limitations, skipped checks, or follow-up work.
 ```
 
-Reporting requirements:
+List the actual commit hashes and exact messages. Do not invent hashes, test results, or a clean working-tree status. Explain any uncommitted changes or blocked commits.
 
-- List every file changed by Antigravity.
-- List every per-file commit with its actual hash, exact message, and file path.
-- Do not invent hashes, commit messages, validation results, or clean working-tree status.
-- If no files were changed, state that no commit was necessary.
-- If a file was intentionally not committed, identify it and explain why.
-- If any Antigravity change remains uncommitted, do not describe the phase as fully committed.
+## 9. Mandatory Instruction
 
-## 8. Safety and Authorization
+Work like a professional engineer maintaining a real production repository. Make commits at meaningful implementation milestones using human-readable messages such as `chore(db): configure MongoDB connection` and `feat(web): implement responsive landing page`, when those tasks have genuinely been completed.
 
-Antigravity must never:
+**Group related files into one commit when they implement the same coherent feature. Do not create a separate commit for every file, and do not combine an entire phase into one oversized commit.**
 
-- Commit secrets or private credentials.
-- Stage or commit unrelated user changes.
-- Use broad staging commands.
-- Rewrite existing Git history.
-- Force-push or push without explicit permission.
-- Disable Git hooks or bypass required checks to make a commit pass.
-- Claim a commit exists before verifying it.
-
-When in doubt about ownership, scope, or whether a file is safe to commit, stop and ask the project owner.
-
----
-
-**Mandatory instruction:** During every ResolveAI development phase, create a separate, meaningful Git commit for every individual file Antigravity creates, modifies, deletes, or renames, subject to the safety exceptions above. Use npm for all package scripts and validation.
+Use npm throughout the project and follow `AGENTS.md` and the active phase requirements.
