@@ -182,7 +182,10 @@ export default function KnowledgeBaseDetailPage() {
         </div>
       )}
 
-      <section aria-labelledby="projects-heading" className="rounded-xl border border-zinc-200 p-6 dark:border-zinc-800">
+      <section
+        aria-labelledby="projects-heading"
+        className="rounded-xl border border-zinc-200 p-6 dark:border-zinc-800"
+      >
         <h2 id="projects-heading" className="mb-4 text-lg font-medium">
           Connected Projects
         </h2>
@@ -235,7 +238,10 @@ export default function KnowledgeBaseDetailPage() {
       </section>
 
       <div className="grid gap-6 md:grid-cols-2">
-        <section aria-labelledby="upload-heading" className="rounded-xl border border-zinc-200 p-6 dark:border-zinc-800">
+        <section
+          aria-labelledby="upload-heading"
+          className="rounded-xl border border-zinc-200 p-6 dark:border-zinc-800"
+        >
           <h2 id="upload-heading" className="mb-3 text-lg font-medium">
             Upload File (.pdf, .docx, .txt)
           </h2>
@@ -256,7 +262,10 @@ export default function KnowledgeBaseDetailPage() {
           </form>
         </section>
 
-        <section aria-labelledby="faq-heading" className="rounded-xl border border-zinc-200 p-6 dark:border-zinc-800">
+        <section
+          aria-labelledby="faq-heading"
+          className="rounded-xl border border-zinc-200 p-6 dark:border-zinc-800"
+        >
           <h2 id="faq-heading" className="mb-3 text-lg font-medium">
             Add Manual FAQ
           </h2>
