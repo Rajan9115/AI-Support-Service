@@ -73,7 +73,10 @@ export default function KnowledgeBasesPage() {
         </p>
       </header>
 
-      <section aria-labelledby="create-kb-heading" className="rounded-xl border border-zinc-200 p-6 dark:border-zinc-800">
+      <section
+        aria-labelledby="create-kb-heading"
+        className="rounded-xl border border-zinc-200 p-6 dark:border-zinc-800"
+      >
         <h2 id="create-kb-heading" className="mb-4 text-lg font-medium">
           Create Knowledge Base
         </h2>
@@ -150,7 +153,9 @@ export default function KnowledgeBasesPage() {
                     </span>
                   </div>
                   {kb.description && (
-                    <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{kb.description}</p>
+                    <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+                      {kb.description}
+                    </p>
                   )}
                   <p className="mt-3 text-xs text-zinc-500">
                     Model: {kb.embeddingModel} ({kb.embeddingDimensions}d, v{kb.indexVersion})
