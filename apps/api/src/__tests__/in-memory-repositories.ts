@@ -3,8 +3,11 @@ import type { CoreRepositories } from "../container.js";
 import type {
   ApiKeyRecord,
   AuditLogInput,
+  DocumentRecord,
+  KnowledgeBaseRecord,
   MemberRecord,
   OrganizationRecord,
+  ProjectKnowledgeBaseRecord,
   ProjectRecord,
   SessionRecord,
   UserRecord,
@@ -19,6 +22,9 @@ export function createInMemoryRepositories(): CoreRepositories & {
   const members: MemberRecord[] = [];
   const projects: ProjectRecord[] = [];
   const apiKeys: ApiKeyRecord[] = [];
+  const knowledgeBases: KnowledgeBaseRecord[] = [];
+  const projectKnowledgeBases: ProjectKnowledgeBaseRecord[] = [];
+  const documents: DocumentRecord[] = [];
   const auditLogsList: AuditLogInput[] = [];
 
   return {
@@ -247,6 +253,158 @@ export function createInMemoryRepositories(): CoreRepositories & {
     auditLogs: {
       async record(input) {
         auditLogsList.push(input);
+      },
+    },
+    knowledgeBases: {
+      async create(input) {
+        const now = new Date();
+        const record: KnowledgeBaseRecord = {
+          id: randomUUID(),
+          organizationId: input.organizationId,
+          name: input.name,
+          description: input.description,
+          embeddingModel: input.embeddingModel ?? "text-embedding-004",
+          embeddingDimensions: input.embeddingDimensions ?? 768,
+          indexVersion: 1,
+          status: "active",
+          createdAt: now,
+          updatedAt: now,
+        };
+        knowledgeBases.push(record);
+        return record;
+      },
+      async listByOrg(organizationId) {
+        return knowledgeBases.filter((kb) => kb.organizationId === organizationId);
+      },
+      async findByIdInOrg(organizationId, knowledgeBaseId) {
+        return (
+          knowledgeBases.find(
+            (kb) => kb.id === knowledgeBaseId && kb.organizationId === organizationId,
+          ) ?? null
+        );
+      },
+      async updateByIdInOrg(organizationId, knowledgeBaseId, input) {
+        const found = knowledgeBases.find(
+          (kb) => kb.id === knowledgeBaseId && kb.organizationId === organizationId,
+        );
+        if (!found) return null;
+        if (input.name !== undefined) found.name = input.name;
+        if (input.description !== undefined) found.description = input.description;
+        if (input.status !== undefined) found.status = input.status;
+        found.updatedAt = new Date();
+        return found;
+      },
+      async deleteByIdInOrg(organizationId, knowledgeBaseId) {
+        const idx = knowledgeBases.findIndex(
+          (kb) => kb.id === knowledgeBaseId && kb.organizationId === organizationId,
+        );
+        if (idx === -1) return false;
+        knowledgeBases.splice(idx, 1);
+        return true;
+      },
+    },
+    projectKnowledgeBases: {
+      async mapKnowledgeBase(input) {
+        const existing = projectKnowledgeBases.find(
+          (m) => m.projectId === input.projectId && m.knowledgeBaseId === input.knowledgeBaseId,
+        );
+        if (existing) {
+          existing.enabled = input.enabled ?? true;
+          existing.updatedAt = new Date();
+          return existing;
+        }
+        const now = new Date();
+        const record: ProjectKnowledgeBaseRecord = {
+          id: randomUUID(),
+          organizationId: input.organizationId,
+          projectId: input.projectId,
+          knowledgeBaseId: input.knowledgeBaseId,
+          enabled: input.enabled ?? true,
+          createdAt: now,
+          updatedAt: now,
+        };
+        projectKnowledgeBases.push(record);
+        return record;
+      },
+      async unmapKnowledgeBase(organizationId, projectId, knowledgeBaseId) {
+        const idx = projectKnowledgeBases.findIndex(
+          (m) =>
+            m.organizationId === organizationId &&
+            m.projectId === projectId &&
+            m.knowledgeBaseId === knowledgeBaseId,
+        );
+        if (idx === -1) return false;
+        projectKnowledgeBases.splice(idx, 1);
+        return true;
+      },
+      async listByProjectInOrg(organizationId, projectId) {
+        return projectKnowledgeBases.filter(
+          (m) => m.organizationId === organizationId && m.projectId === projectId,
+        );
+      },
+      async listByKnowledgeBaseInOrg(organizationId, knowledgeBaseId) {
+        return projectKnowledgeBases.filter(
+          (m) => m.organizationId === organizationId && m.knowledgeBaseId === knowledgeBaseId,
+        );
+      },
+    },
+    documents: {
+      async create(input) {
+        const now = new Date();
+        const record: DocumentRecord = {
+          id: randomUUID(),
+          organizationId: input.organizationId,
+          knowledgeBaseId: input.knowledgeBaseId,
+          sourceType: input.sourceType,
+          title: input.title,
+          sourceUri: input.sourceUri,
+          mimeType: input.mimeType,
+          sizeBytes: input.sizeBytes,
+          content: input.content,
+          contentHash: input.contentHash,
+          version: input.version ?? 1,
+          status: input.status ?? "pending",
+          chunkCount: 0,
+          createdAt: now,
+          updatedAt: now,
+        };
+        documents.push(record);
+        return record;
+      },
+      async listByKnowledgeBaseInOrg(organizationId, knowledgeBaseId) {
+        return documents.filter(
+          (d) =>
+            d.organizationId === organizationId &&
+            d.knowledgeBaseId === knowledgeBaseId &&
+            d.status !== "deleted",
+        );
+      },
+      async findByIdInOrg(organizationId, documentId) {
+        return (
+          documents.find((d) => d.id === documentId && d.organizationId === organizationId) ?? null
+        );
+      },
+      async updateByIdInOrg(organizationId, documentId, input) {
+        const found = documents.find(
+          (d) => d.id === documentId && d.organizationId === organizationId,
+        );
+        if (!found) return null;
+        if (input.title !== undefined) found.title = input.title;
+        if (input.content !== undefined) found.content = input.content;
+        if (input.contentHash !== undefined) found.contentHash = input.contentHash;
+        if (input.version !== undefined) found.version = input.version;
+        if (input.status !== undefined) found.status = input.status;
+        found.updatedAt = new Date();
+        return found;
+      },
+      async markDeletedInOrg(organizationId, documentId) {
+        const found = documents.find(
+          (d) => d.id === documentId && d.organizationId === organizationId && d.status !== "deleted",
+        );
+        if (!found) return null;
+        found.status = "deleted";
+        found.updatedAt = new Date();
+        return found;
       },
     },
   };
