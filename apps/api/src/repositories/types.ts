@@ -1,4 +1,6 @@
 import type { AuditActorType } from "../models/audit-log.model.js";
+import type { DocumentLifecycleStatus, DocumentSourceType } from "../models/document.model.js";
+import type { KnowledgeBaseStatus } from "../models/knowledge-base.model.js";
 import type { MemberRole, MemberStatus } from "../models/organization-member.model.js";
 import type { OrganizationPlan, OrganizationStatus } from "../models/organization.model.js";
 import type { ProjectStatus } from "../models/project.model.js";
@@ -165,4 +167,122 @@ export interface ApiKeyRepository {
 
 export interface AuditLogRepository {
   record(input: AuditLogInput): Promise<void>;
+}
+
+export interface KnowledgeBaseRecord {
+  id: string;
+  organizationId: string;
+  name: string;
+  description?: string;
+  embeddingModel: string;
+  embeddingDimensions: number;
+  indexVersion: number;
+  status: KnowledgeBaseStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ProjectKnowledgeBaseRecord {
+  id: string;
+  organizationId: string;
+  projectId: string;
+  knowledgeBaseId: string;
+  enabled: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface DocumentRecord {
+  id: string;
+  organizationId: string;
+  knowledgeBaseId: string;
+  sourceType: DocumentSourceType;
+  title: string;
+  sourceUri?: string;
+  mimeType?: string;
+  sizeBytes?: number;
+  content?: string;
+  contentHash: string;
+  version: number;
+  status: DocumentLifecycleStatus;
+  errorCode?: string;
+  errorMessage?: string;
+  chunkCount: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface KnowledgeBaseRepository {
+  create(input: {
+    organizationId: string;
+    name: string;
+    description?: string;
+    embeddingModel?: string;
+    embeddingDimensions?: number;
+  }): Promise<KnowledgeBaseRecord>;
+  listByOrg(organizationId: string): Promise<KnowledgeBaseRecord[]>;
+  findByIdInOrg(organizationId: string, knowledgeBaseId: string): Promise<KnowledgeBaseRecord | null>;
+  updateByIdInOrg(
+    organizationId: string,
+    knowledgeBaseId: string,
+    input: { name?: string; description?: string; status?: KnowledgeBaseStatus },
+  ): Promise<KnowledgeBaseRecord | null>;
+  deleteByIdInOrg(organizationId: string, knowledgeBaseId: string): Promise<boolean>;
+}
+
+export interface ProjectKnowledgeBaseRepository {
+  mapKnowledgeBase(input: {
+    organizationId: string;
+    projectId: string;
+    knowledgeBaseId: string;
+    enabled?: boolean;
+  }): Promise<ProjectKnowledgeBaseRecord>;
+  unmapKnowledgeBase(
+    organizationId: string,
+    projectId: string,
+    knowledgeBaseId: string,
+  ): Promise<boolean>;
+  listByProjectInOrg(
+    organizationId: string,
+    projectId: string,
+  ): Promise<ProjectKnowledgeBaseRecord[]>;
+  listByKnowledgeBaseInOrg(
+    organizationId: string,
+    knowledgeBaseId: string,
+  ): Promise<ProjectKnowledgeBaseRecord[]>;
+}
+
+export interface DocumentRepository {
+  create(input: {
+    organizationId: string;
+    knowledgeBaseId: string;
+    sourceType: DocumentSourceType;
+    title: string;
+    sourceUri?: string;
+    mimeType?: string;
+    sizeBytes?: number;
+    content?: string;
+    contentHash: string;
+    version?: number;
+    status?: DocumentLifecycleStatus;
+  }): Promise<DocumentRecord>;
+  listByKnowledgeBaseInOrg(
+    organizationId: string,
+    knowledgeBaseId: string,
+  ): Promise<DocumentRecord[]>;
+  findByIdInOrg(organizationId: string, documentId: string): Promise<DocumentRecord | null>;
+  updateByIdInOrg(
+    organizationId: string,
+    documentId: string,
+    input: {
+      title?: string;
+      content?: string;
+      contentHash?: string;
+      version?: number;
+      status?: DocumentLifecycleStatus;
+      errorCode?: string;
+      errorMessage?: string;
+    },
+  ): Promise<DocumentRecord | null>;
+  markDeletedInOrg(organizationId: string, documentId: string): Promise<DocumentRecord | null>;
 }
