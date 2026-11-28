@@ -399,7 +399,8 @@ export function createInMemoryRepositories(): CoreRepositories & {
       },
       async markDeletedInOrg(organizationId, documentId) {
         const found = documents.find(
-          (d) => d.id === documentId && d.organizationId === organizationId && d.status !== "deleted",
+          (d) =>
+            d.id === documentId && d.organizationId === organizationId && d.status !== "deleted",
         );
         if (!found) return null;
         found.status = "deleted";
