@@ -1,10 +1,20 @@
 import { ApiKeyModel, type ApiKeyDocument } from "../models/api-key.model.js";
 import { AuditLogModel } from "../models/audit-log.model.js";
+import { DocumentModel, type KnowledgeDocument } from "../models/document.model.js";
+import {
+  KnowledgeBaseModel,
+  type KnowledgeBaseDocument,
+  type KnowledgeBaseStatus,
+} from "../models/knowledge-base.model.js";
 import {
   OrganizationMemberModel,
   type OrganizationMemberDocument,
 } from "../models/organization-member.model.js";
 import { OrganizationModel, type OrganizationDocument } from "../models/organization.model.js";
+import {
+  ProjectKnowledgeBaseModel,
+  type ProjectKnowledgeBaseDocument,
+} from "../models/project-knowledge-base.model.js";
 import { ProjectModel, type ProjectDocument } from "../models/project.model.js";
 import { SessionModel, type SessionDocument } from "../models/session.model.js";
 import { UserModel, type UserDocument } from "../models/user.model.js";
@@ -13,9 +23,15 @@ import type {
   ApiKeyRepository,
   AuditLogInput,
   AuditLogRepository,
+  DocumentRecord,
+  DocumentRepository,
+  KnowledgeBaseRecord,
+  KnowledgeBaseRepository,
   MemberRecord,
   OrganizationRecord,
   OrganizationRepository,
+  ProjectKnowledgeBaseRecord,
+  ProjectKnowledgeBaseRepository,
   ProjectRecord,
   ProjectRepository,
   SessionRecord,
@@ -335,5 +351,216 @@ export class MongooseApiKeyRepository implements ApiKeyRepository {
 export class MongooseAuditLogRepository implements AuditLogRepository {
   async record(input: AuditLogInput): Promise<void> {
     await AuditLogModel.create(input);
+  }
+}
+
+function toKnowledgeBaseRecord(doc: KnowledgeBaseDocument): KnowledgeBaseRecord {
+  return {
+    id: doc._id.toString(),
+    organizationId: doc.organizationId.toString(),
+    name: doc.name,
+    description: doc.description,
+    embeddingModel: doc.embeddingModel,
+    embeddingDimensions: doc.embeddingDimensions,
+    indexVersion: doc.indexVersion,
+    status: doc.status,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+function toProjectKnowledgeBaseRecord(
+  doc: ProjectKnowledgeBaseDocument,
+): ProjectKnowledgeBaseRecord {
+  return {
+    id: doc._id.toString(),
+    organizationId: doc.organizationId.toString(),
+    projectId: doc.projectId.toString(),
+    knowledgeBaseId: doc.knowledgeBaseId.toString(),
+    enabled: doc.enabled,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+function toDocumentRecord(doc: KnowledgeDocument): DocumentRecord {
+  return {
+    id: doc._id.toString(),
+    organizationId: doc.organizationId.toString(),
+    knowledgeBaseId: doc.knowledgeBaseId.toString(),
+    sourceType: doc.sourceType,
+    title: doc.title,
+    sourceUri: doc.sourceUri,
+    mimeType: doc.mimeType,
+    sizeBytes: doc.sizeBytes,
+    content: doc.content,
+    contentHash: doc.contentHash,
+    version: doc.version,
+    status: doc.status,
+    errorCode: doc.errorCode,
+    errorMessage: doc.errorMessage,
+    chunkCount: doc.chunkCount,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+export class MongooseKnowledgeBaseRepository implements KnowledgeBaseRepository {
+  async create(input: {
+    organizationId: string;
+    name: string;
+    description?: string;
+    embeddingModel?: string;
+    embeddingDimensions?: number;
+  }): Promise<KnowledgeBaseRecord> {
+    const doc = await KnowledgeBaseModel.create(input);
+    return toKnowledgeBaseRecord(doc);
+  }
+
+  async listByOrg(organizationId: string): Promise<KnowledgeBaseRecord[]> {
+    const docs = await KnowledgeBaseModel.find({ organizationId }).sort({ createdAt: -1 });
+    return docs.map(toKnowledgeBaseRecord);
+  }
+
+  async findByIdInOrg(
+    organizationId: string,
+    knowledgeBaseId: string,
+  ): Promise<KnowledgeBaseRecord | null> {
+    const doc = await KnowledgeBaseModel.findOne({ _id: knowledgeBaseId, organizationId });
+    return doc ? toKnowledgeBaseRecord(doc) : null;
+  }
+
+  async updateByIdInOrg(
+    organizationId: string,
+    knowledgeBaseId: string,
+    input: { name?: string; description?: string; status?: KnowledgeBaseStatus },
+  ): Promise<KnowledgeBaseRecord | null> {
+    const doc = await KnowledgeBaseModel.findOneAndUpdate(
+      { _id: knowledgeBaseId, organizationId },
+      { $set: input },
+      { new: true, runValidators: true },
+    );
+    return doc ? toKnowledgeBaseRecord(doc) : null;
+  }
+
+  async deleteByIdInOrg(organizationId: string, knowledgeBaseId: string): Promise<boolean> {
+    const res = await KnowledgeBaseModel.deleteOne({ _id: knowledgeBaseId, organizationId });
+    return res.deletedCount > 0;
+  }
+}
+
+export class MongooseProjectKnowledgeBaseRepository implements ProjectKnowledgeBaseRepository {
+  async mapKnowledgeBase(input: {
+    organizationId: string;
+    projectId: string;
+    knowledgeBaseId: string;
+    enabled?: boolean;
+  }): Promise<ProjectKnowledgeBaseRecord> {
+    const doc = await ProjectKnowledgeBaseModel.findOneAndUpdate(
+      { projectId: input.projectId, knowledgeBaseId: input.knowledgeBaseId },
+      {
+        $set: {
+          organizationId: input.organizationId,
+          enabled: input.enabled ?? true,
+        },
+      },
+      { upsert: true, new: true },
+    );
+    return toProjectKnowledgeBaseRecord(doc);
+  }
+
+  async unmapKnowledgeBase(
+    organizationId: string,
+    projectId: string,
+    knowledgeBaseId: string,
+  ): Promise<boolean> {
+    const res = await ProjectKnowledgeBaseModel.deleteOne({
+      organizationId,
+      projectId,
+      knowledgeBaseId,
+    });
+    return res.deletedCount > 0;
+  }
+
+  async listByProjectInOrg(
+    organizationId: string,
+    projectId: string,
+  ): Promise<ProjectKnowledgeBaseRecord[]> {
+    const docs = await ProjectKnowledgeBaseModel.find({ organizationId, projectId });
+    return docs.map(toProjectKnowledgeBaseRecord);
+  }
+
+  async listByKnowledgeBaseInOrg(
+    organizationId: string,
+    knowledgeBaseId: string,
+  ): Promise<ProjectKnowledgeBaseRecord[]> {
+    const docs = await ProjectKnowledgeBaseModel.find({ organizationId, knowledgeBaseId });
+    return docs.map(toProjectKnowledgeBaseRecord);
+  }
+}
+
+export class MongooseDocumentRepository implements DocumentRepository {
+  async create(input: {
+    organizationId: string;
+    knowledgeBaseId: string;
+    sourceType: DocumentRecord["sourceType"];
+    title: string;
+    sourceUri?: string;
+    mimeType?: string;
+    sizeBytes?: number;
+    content?: string;
+    contentHash: string;
+    version?: number;
+    status?: DocumentRecord["status"];
+  }): Promise<DocumentRecord> {
+    const doc = await DocumentModel.create(input);
+    return toDocumentRecord(doc);
+  }
+
+  async listByKnowledgeBaseInOrg(
+    organizationId: string,
+    knowledgeBaseId: string,
+  ): Promise<DocumentRecord[]> {
+    const docs = await DocumentModel.find({
+      organizationId,
+      knowledgeBaseId,
+      status: { $ne: "deleted" },
+    }).sort({ updatedAt: -1 });
+    return docs.map(toDocumentRecord);
+  }
+
+  async findByIdInOrg(organizationId: string, documentId: string): Promise<DocumentRecord | null> {
+    const doc = await DocumentModel.findOne({ _id: documentId, organizationId });
+    return doc ? toDocumentRecord(doc) : null;
+  }
+
+  async updateByIdInOrg(
+    organizationId: string,
+    documentId: string,
+    input: {
+      title?: string;
+      content?: string;
+      contentHash?: string;
+      version?: number;
+      status?: DocumentRecord["status"];
+      errorCode?: string;
+      errorMessage?: string;
+    },
+  ): Promise<DocumentRecord | null> {
+    const doc = await DocumentModel.findOneAndUpdate(
+      { _id: documentId, organizationId },
+      { $set: input },
+      { new: true, runValidators: true },
+    );
+    return doc ? toDocumentRecord(doc) : null;
+  }
+
+  async markDeletedInOrg(organizationId: string, documentId: string): Promise<DocumentRecord | null> {
+    const doc = await DocumentModel.findOneAndUpdate(
+      { _id: documentId, organizationId, status: { $ne: "deleted" } },
+      { $set: { status: "deleted" } },
+      { new: true },
+    );
+    return doc ? toDocumentRecord(doc) : null;
   }
 }
