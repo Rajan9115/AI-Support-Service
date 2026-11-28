@@ -52,7 +52,9 @@ export function validateUploadedFile(input: {
   }
 
   if (input.sizeBytes > MAX_UPLOAD_SIZE_BYTES || input.buffer.length > MAX_UPLOAD_SIZE_BYTES) {
-    throw validationError(`Uploaded file exceeds maximum allowed size of ${MAX_UPLOAD_SIZE_BYTES} bytes.`);
+    throw validationError(
+      `Uploaded file exceeds maximum allowed size of ${MAX_UPLOAD_SIZE_BYTES} bytes.`,
+    );
   }
 
   const ext = path.extname(input.originalName).toLowerCase();
