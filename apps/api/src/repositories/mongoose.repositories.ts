@@ -555,7 +555,10 @@ export class MongooseDocumentRepository implements DocumentRepository {
     return doc ? toDocumentRecord(doc) : null;
   }
 
-  async markDeletedInOrg(organizationId: string, documentId: string): Promise<DocumentRecord | null> {
+  async markDeletedInOrg(
+    organizationId: string,
+    documentId: string,
+  ): Promise<DocumentRecord | null> {
     const doc = await DocumentModel.findOneAndUpdate(
       { _id: documentId, organizationId, status: { $ne: "deleted" } },
       { $set: { status: "deleted" } },
