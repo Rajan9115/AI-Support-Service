@@ -22,6 +22,8 @@ export interface CreateAppOptions {
     auth: Router;
     organizations: Router;
     projects: Router;
+    knowledgeBases?: Router;
+    documents?: Router;
   };
 }
 
@@ -73,6 +75,12 @@ export function createApp(options: CreateAppOptions): Express {
     app.use("/v1/auth", options.v1Routers.auth);
     app.use("/v1/organizations", options.v1Routers.organizations);
     app.use("/v1/projects", options.v1Routers.projects);
+    if (options.v1Routers.knowledgeBases) {
+      app.use("/v1/knowledge-bases", options.v1Routers.knowledgeBases);
+    }
+    if (options.v1Routers.documents) {
+      app.use("/v1/documents", options.v1Routers.documents);
+    }
   }
 
   app.use(notFoundMiddleware);
