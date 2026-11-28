@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   apiRequest,
   type DocumentItem,
@@ -27,35 +27,42 @@ export default function KnowledgeBaseDetailPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const loadDetails = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [detail, docs, projects] = await Promise.all([
-        apiRequest<{
-          knowledgeBase: KnowledgeBaseItem;
-          connectedProjects: ProjectKnowledgeBaseItem[];
-        }>(`/v1/knowledge-bases/${knowledgeBaseId}`),
-        apiRequest<DocumentItem[]>(`/v1/knowledge-bases/${knowledgeBaseId}/documents`),
-        apiRequest<ProjectItem[]>("/v1/projects"),
-      ]);
-      setKb(detail.knowledgeBase);
-      setConnectedProjects(detail.connectedProjects);
-      setDocuments(docs);
-      setAllProjects(projects);
-      if (projects[0]) {
-        setSelectedProjectId(projects[0].id);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load knowledge base details.");
-    } finally {
-      setLoading(false);
-    }
-  }, [knowledgeBaseId]);
-
   useEffect(() => {
-    void loadDetails();
-  }, [loadDetails]);
+    let cancelled = false;
+    async function fetchDetails() {
+      try {
+        const [detail, docs, projects] = await Promise.all([
+          apiRequest<{
+            knowledgeBase: KnowledgeBaseItem;
+            connectedProjects: ProjectKnowledgeBaseItem[];
+          }>(`/v1/knowledge-bases/${knowledgeBaseId}`),
+          apiRequest<DocumentItem[]>(`/v1/knowledge-bases/${knowledgeBaseId}/documents`),
+          apiRequest<ProjectItem[]>("/v1/projects"),
+        ]);
+        if (!cancelled) {
+          setKb(detail.knowledgeBase);
+          setConnectedProjects(detail.connectedProjects);
+          setDocuments(docs);
+          setAllProjects(projects);
+          if (projects[0]) {
+            setSelectedProjectId(projects[0].id);
+          }
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load knowledge base details.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+    void fetchDetails();
+    return () => {
+      cancelled = true;
+    };
+  }, [knowledgeBaseId]);
 
   async function handleConnectProject(e: FormEvent) {
     e.preventDefault();
