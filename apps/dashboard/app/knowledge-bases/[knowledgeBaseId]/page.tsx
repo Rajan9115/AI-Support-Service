@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import {
   apiRequest,
   type DocumentItem,
@@ -11,7 +11,7 @@ import {
   type ProjectKnowledgeBaseItem,
 } from "../../../lib/api-client";
 
-export default function KnowledgeBaseDetailPage() {
+function KnowledgeBaseDetailContent() {
   const params = useParams<{ knowledgeBaseId: string }>();
   const knowledgeBaseId = params.knowledgeBaseId;
 
@@ -337,5 +337,19 @@ export default function KnowledgeBaseDetailPage() {
         )}
       </section>
     </main>
+  );
+}
+
+export default function KnowledgeBaseDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="mx-auto w-full max-w-5xl px-6 py-10">
+          <p className="text-sm text-zinc-500">Loading knowledge base...</p>
+        </main>
+      }
+    >
+      <KnowledgeBaseDetailContent />
+    </Suspense>
   );
 }
