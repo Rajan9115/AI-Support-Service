@@ -309,7 +309,8 @@ export class KnowledgeBaseService {
 
     const nextContent = input.content ?? existing.content;
     const nextHash = nextContent !== undefined ? sha256Hex(nextContent) : existing.contentHash;
-    const versionBumped = nextHash !== existing.contentHash ? existing.version + 1 : existing.version;
+    const versionBumped =
+      nextHash !== existing.contentHash ? existing.version + 1 : existing.version;
 
     const updated = await this.deps.documents.updateByIdInOrg(organizationId, documentId, {
       title: input.title,
