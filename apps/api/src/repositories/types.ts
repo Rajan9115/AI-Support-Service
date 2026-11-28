@@ -221,7 +221,10 @@ export interface KnowledgeBaseRepository {
     embeddingDimensions?: number;
   }): Promise<KnowledgeBaseRecord>;
   listByOrg(organizationId: string): Promise<KnowledgeBaseRecord[]>;
-  findByIdInOrg(organizationId: string, knowledgeBaseId: string): Promise<KnowledgeBaseRecord | null>;
+  findByIdInOrg(
+    organizationId: string,
+    knowledgeBaseId: string,
+  ): Promise<KnowledgeBaseRecord | null>;
   updateByIdInOrg(
     organizationId: string,
     knowledgeBaseId: string,
