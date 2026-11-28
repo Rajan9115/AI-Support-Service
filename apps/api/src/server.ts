@@ -32,6 +32,8 @@ async function startServer(): Promise<void> {
       auth: v1.authRouter,
       organizations: v1.organizationRouter,
       projects: v1.projectRouter,
+      knowledgeBases: v1.knowledgeBaseRouter,
+      documents: v1.documentRouter,
     },
   });
 

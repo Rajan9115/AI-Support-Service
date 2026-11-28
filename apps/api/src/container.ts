@@ -1,6 +1,13 @@
+import {
+  LocalPrivateObjectStorage,
+  type ObjectStorageAdapter,
+} from "./infrastructure/storage/object-storage.js";
 import { createRequireAuthMiddleware, createRequireTenantMiddleware } from "./middleware/auth.js";
 import { AuthService } from "./modules/auth/auth.service.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
+import { createDocumentRouter } from "./modules/knowledge-bases/document.routes.js";
+import { createKnowledgeBaseRouter } from "./modules/knowledge-bases/knowledge-base.routes.js";
+import { KnowledgeBaseService } from "./modules/knowledge-bases/knowledge-base.service.js";
 import { OrganizationService } from "./modules/organizations/organization.service.js";
 import { createOrganizationRouter } from "./modules/organizations/organization.routes.js";
 import { ProjectService } from "./modules/projects/project.service.js";
@@ -8,7 +15,10 @@ import { createProjectRouter } from "./modules/projects/project.routes.js";
 import {
   MongooseApiKeyRepository,
   MongooseAuditLogRepository,
+  MongooseDocumentRepository,
+  MongooseKnowledgeBaseRepository,
   MongooseOrganizationRepository,
+  MongooseProjectKnowledgeBaseRepository,
   MongooseProjectRepository,
   MongooseSessionRepository,
   MongooseUserRepository,
@@ -16,7 +26,10 @@ import {
 import type {
   ApiKeyRepository,
   AuditLogRepository,
+  DocumentRepository,
+  KnowledgeBaseRepository,
   OrganizationRepository,
+  ProjectKnowledgeBaseRepository,
   ProjectRepository,
   SessionRepository,
   UserRepository,
@@ -29,6 +42,9 @@ export interface CoreRepositories {
   projects: ProjectRepository;
   apiKeys: ApiKeyRepository;
   auditLogs: AuditLogRepository;
+  knowledgeBases: KnowledgeBaseRepository;
+  projectKnowledgeBases: ProjectKnowledgeBaseRepository;
+  documents: DocumentRepository;
 }
 
 export function createMongooseRepositories(): CoreRepositories {
@@ -39,6 +55,9 @@ export function createMongooseRepositories(): CoreRepositories {
     projects: new MongooseProjectRepository(),
     apiKeys: new MongooseApiKeyRepository(),
     auditLogs: new MongooseAuditLogRepository(),
+    knowledgeBases: new MongooseKnowledgeBaseRepository(),
+    projectKnowledgeBases: new MongooseProjectKnowledgeBaseRepository(),
+    documents: new MongooseDocumentRepository(),
   };
 }
 
@@ -46,6 +65,7 @@ export function createV1Modules(params: {
   repositories: CoreRepositories;
   sessionSecret: string;
   isProduction: boolean;
+  storage?: ObjectStorageAdapter;
 }) {
   const { repositories } = params;
 
@@ -66,6 +86,18 @@ export function createV1Modules(params: {
   const projectService = new ProjectService({
     projects: repositories.projects,
     apiKeys: repositories.apiKeys,
+    auditLogs: repositories.auditLogs,
+  });
+
+  const storage =
+    params.storage ?? new LocalPrivateObjectStorage(".storage/private", params.sessionSecret);
+
+  const knowledgeBaseService = new KnowledgeBaseService({
+    knowledgeBases: repositories.knowledgeBases,
+    projectKnowledgeBases: repositories.projectKnowledgeBases,
+    documents: repositories.documents,
+    projects: repositories.projects,
+    storage,
     auditLogs: repositories.auditLogs,
   });
 
@@ -121,6 +153,7 @@ export function createV1Modules(params: {
     authService,
     organizationService,
     projectService,
+    knowledgeBaseService,
     authRouter: createAuthRouter({
       authService,
       requireAuth,
@@ -133,6 +166,17 @@ export function createV1Modules(params: {
     }),
     projectRouter: createProjectRouter({
       projectService,
+      knowledgeBaseService,
+      requireAuth,
+      requireTenant,
+    }),
+    knowledgeBaseRouter: createKnowledgeBaseRouter({
+      knowledgeBaseService,
+      requireAuth,
+      requireTenant,
+    }),
+    documentRouter: createDocumentRouter({
+      knowledgeBaseService,
       requireAuth,
       requireTenant,
     }),

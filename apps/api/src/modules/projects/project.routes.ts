@@ -7,6 +7,7 @@ import {
   type createRequireTenantMiddleware,
 } from "../../middleware/auth.js";
 import { validateRequest } from "../../middleware/validate.js";
+import type { KnowledgeBaseService } from "../knowledge-bases/knowledge-base.service.js";
 import type { ProjectService } from "./project.service.js";
 
 const createProjectSchema = z.object({
@@ -39,8 +40,14 @@ const createApiKeySchema = z.object({
   scopes: z.array(z.string().min(1)).optional(),
 });
 
+const projectKbParamsSchema = z.object({
+  projectId: z.string().min(1),
+  knowledgeBaseId: z.string().min(1),
+});
+
 export function createProjectRouter(params: {
   projectService: ProjectService;
+  knowledgeBaseService: KnowledgeBaseService;
   requireAuth: ReturnType<typeof createRequireAuthMiddleware>;
   requireTenant: ReturnType<typeof createRequireTenantMiddleware>;
 }): Router {
@@ -153,6 +160,50 @@ export function createProjectRouter(params: {
         req.requestId,
       );
       sendSuccess(res, revoked);
+    },
+  );
+
+  router.get(
+    "/:projectId/knowledge-bases",
+    validateRequest({ params: projectParamsSchema }),
+    async (req: Request, res: Response) => {
+      const mappings = await params.knowledgeBaseService.listProjectKnowledgeBases(
+        req.tenant!.organizationId,
+        req.params.projectId as string,
+      );
+      sendSuccess(res, mappings);
+    },
+  );
+
+  router.post(
+    "/:projectId/knowledge-bases/:knowledgeBaseId",
+    requireRole("owner", "admin"),
+    validateRequest({ params: projectKbParamsSchema }),
+    async (req: Request, res: Response) => {
+      const mapping = await params.knowledgeBaseService.mapKnowledgeBaseToProject(
+        req.tenant!.organizationId,
+        req.params.projectId as string,
+        req.params.knowledgeBaseId as string,
+        req.auth!.userId,
+        req.requestId,
+      );
+      sendSuccess(res, mapping, 201);
+    },
+  );
+
+  router.delete(
+    "/:projectId/knowledge-bases/:knowledgeBaseId",
+    requireRole("owner", "admin"),
+    validateRequest({ params: projectKbParamsSchema }),
+    async (req: Request, res: Response) => {
+      await params.knowledgeBaseService.unmapKnowledgeBaseFromProject(
+        req.tenant!.organizationId,
+        req.params.projectId as string,
+        req.params.knowledgeBaseId as string,
+        req.auth!.userId,
+        req.requestId,
+      );
+      sendSuccess(res, { unmapped: true });
     },
   );
 
