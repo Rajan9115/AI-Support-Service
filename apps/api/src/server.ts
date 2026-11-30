@@ -11,6 +11,7 @@ import {
 } from "./infrastructure/realtime/socket.js";
 import { createRedisLifecycle } from "./infrastructure/redis/redis.js";
 import { BullMqIngestionQueue } from "./modules/ingestion/ingestion.queue.js";
+import { BullMqWebhookQueue } from "./modules/webhooks/webhook.queue.js";
 import { GeminiAiProvider } from "./providers/gemini.provider.js";
 
 async function startServer(): Promise<void> {
@@ -23,6 +24,7 @@ async function startServer(): Promise<void> {
   await redis.connect();
 
   const ingestionQueue = new BullMqIngestionQueue(redis.client);
+  const webhookQueue = new BullMqWebhookQueue(redis.client);
   const aiProvider = env.GEMINI_API_KEY
     ? new GeminiAiProvider({
         apiKey: env.GEMINI_API_KEY,
@@ -44,6 +46,7 @@ async function startServer(): Promise<void> {
     sessionSecret: env.SESSION_SECRET,
     isProduction: env.NODE_ENV === "production",
     ingestionQueue,
+    webhookQueue,
     aiProvider,
     logger,
     realtime: realtimeProxy,
@@ -53,6 +56,8 @@ async function startServer(): Promise<void> {
   const app = createApp({
     logger,
     allowedOrigins,
+    isRuntimeOriginAllowed: (origin) =>
+      repositories.projects.isOriginAllowed?.(origin) ?? Promise.resolve(false),
     readinessChecks: {
       checkMongo: mongo.isReady,
       checkRedis: redis.isReady,
@@ -109,6 +114,7 @@ async function startServer(): Promise<void> {
       await Promise.allSettled([
         realtimeProxy.close(),
         ingestionQueue.close(),
+        webhookQueue.close(),
         mongo.disconnect(),
         redis.disconnect(),
       ]);
