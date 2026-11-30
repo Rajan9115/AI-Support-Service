@@ -7,6 +7,7 @@ import {
   type WebhookEventType,
 } from "@resolveai/shared";
 import { AppError, notFoundError } from "../../errors/app-error.js";
+import type { MetricsRegistry } from "../../infrastructure/metrics/metrics.js";
 import type {
   AuditLogRepository,
   ProjectRepository,
@@ -64,6 +65,7 @@ export interface WebhookServiceDeps {
   dnsLookup?: DnsLookupFn;
   fetchImpl?: typeof fetch;
   maxDeliveryAttempts?: number;
+  metrics?: MetricsRegistry;
 }
 
 function toPublicWebhook(record: WebhookRecord): WebhookPublicView {
@@ -532,6 +534,7 @@ export class WebhookService implements WebhookDispatcher {
       });
 
       if (response.ok) {
+        this.deps.metrics?.recordWebhookDelivery("delivered");
         return this.deps.webhookDeliveries.updateDeliveryOutcome(
           delivery.organizationId,
           delivery.id,
@@ -549,6 +552,7 @@ export class WebhookService implements WebhookDispatcher {
 
       const retryable = isRetryableHttpStatus(response.status);
       const exhausted = nextAttempt >= delivery.maxAttempts || !retryable;
+      this.deps.metrics?.recordWebhookDelivery("failed");
       const backoffMs = Math.min(60_000, 1000 * 2 ** (nextAttempt - 1));
       const updated = await this.deps.webhookDeliveries.updateDeliveryOutcome(
         delivery.organizationId,
@@ -584,6 +588,7 @@ export class WebhookService implements WebhookDispatcher {
       const exhausted = isSsrfOrPolicyError || nextAttempt >= delivery.maxAttempts;
       const errorMessage = err instanceof Error ? err.message : "Webhook delivery failed.";
       const backoffMs = Math.min(60_000, 1000 * 2 ** (nextAttempt - 1));
+      this.deps.metrics?.recordWebhookDelivery("failed");
 
       const updated = await this.deps.webhookDeliveries.updateDeliveryOutcome(
         delivery.organizationId,
