@@ -394,6 +394,9 @@ export function createInMemoryRepositories(): CoreRepositories & {
         if (input.contentHash !== undefined) found.contentHash = input.contentHash;
         if (input.version !== undefined) found.version = input.version;
         if (input.status !== undefined) found.status = input.status;
+        if ("errorCode" in input) found.errorCode = input.errorCode;
+        if ("errorMessage" in input) found.errorMessage = input.errorMessage;
+        if (input.chunkCount !== undefined) found.chunkCount = input.chunkCount;
         found.updatedAt = new Date();
         return found;
       },
