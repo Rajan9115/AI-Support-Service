@@ -1,11 +1,13 @@
 import type { Logger } from "pino";
 import { AppError } from "../../errors/app-error.js";
+import type { MetricsRegistry } from "../../infrastructure/metrics/metrics.js";
 import type { ObjectStorageAdapter } from "../../infrastructure/storage/object-storage.js";
 import type { EmbeddingProvider } from "../../providers/embedding.provider.js";
 import type {
   DocumentChunkInput,
   DocumentChunkRepository,
   DocumentRepository,
+  UsageRecordRepository,
 } from "../../repositories/types.js";
 import { chunkText } from "./chunker.js";
 import { crawlWebsite, type CrawlOptions } from "./crawler.js";
@@ -19,6 +21,8 @@ export interface IngestionProcessorDeps {
   embeddings: EmbeddingProvider;
   logger: Logger;
   crawlOptions?: CrawlOptions;
+  usageRecords?: UsageRecordRepository;
+  metrics?: MetricsRegistry;
 }
 
 export class IngestionProcessor {
@@ -110,6 +114,16 @@ export class IngestionProcessor {
         errorMessage: undefined,
       });
 
+      if (this.deps.usageRecords) {
+        await this.deps.usageRecords.recordIdempotent({
+          organizationId: payload.organizationId,
+          metricType: "ingestion_chunks",
+          quantity: chunkInputs.length,
+          idempotencyKey: `ingestion_${doc.id}_v${doc.version}`,
+        });
+      }
+      this.deps.metrics?.recordIngestionJob("completed");
+
       this.deps.logger.info(
         {
           documentId: doc.id,
@@ -131,6 +145,7 @@ export class IngestionProcessor {
         errorCode,
         errorMessage,
       });
+      this.deps.metrics?.recordIngestionJob("failed");
 
       this.deps.logger.error(
         {
