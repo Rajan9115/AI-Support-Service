@@ -505,7 +505,7 @@ export interface MessageRecord {
 
 export interface UsageRecordInput {
   organizationId: string;
-  projectId: string;
+  projectId?: string;
   metricType: UsageMetricType;
   quantity: number;
   idempotencyKey: string;
