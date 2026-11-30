@@ -4,7 +4,11 @@ import { describe, expect, it } from "vitest";
 import { createApp } from "../app.js";
 import { createV1Modules } from "../container.js";
 import { createLogger } from "../infrastructure/logger/logger.js";
-import type { AiProvider, GenerateTextRequest, GenerateTextResponse } from "../providers/ai.provider.js";
+import type {
+  AiProvider,
+  GenerateTextRequest,
+  GenerateTextResponse,
+} from "../providers/ai.provider.js";
 import type { DocumentChunkRecord } from "../repositories/types.js";
 import {
   cosineSimilarity,
