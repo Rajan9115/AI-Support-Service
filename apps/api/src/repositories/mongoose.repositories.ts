@@ -1,9 +1,6 @@
 import { ApiKeyModel, type ApiKeyDocument } from "../models/api-key.model.js";
 import { AuditLogModel } from "../models/audit-log.model.js";
-import {
-  DocumentChunkModel,
-  type DocumentChunkDocument,
-} from "../models/document-chunk.model.js";
+import { DocumentChunkModel, type DocumentChunkDocument } from "../models/document-chunk.model.js";
 import { DocumentModel, type KnowledgeDocument } from "../models/document.model.js";
 import {
   KnowledgeBaseModel,
