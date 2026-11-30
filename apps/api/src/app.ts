@@ -7,6 +7,11 @@ import type { Logger } from "pino";
 import { ERROR_CODES } from "@resolveai/shared";
 import { forbiddenError } from "./errors/app-error.js";
 import { sendError } from "./http/response.js";
+import {
+  createMetricsMiddleware,
+  createMetricsRouter,
+  type MetricsRegistry,
+} from "./infrastructure/metrics/metrics.js";
 import { createErrorHandlerMiddleware } from "./middleware/error-handler.js";
 import { notFoundMiddleware } from "./middleware/not-found.js";
 import { requestIdMiddleware } from "./middleware/request-id.js";
@@ -19,6 +24,8 @@ export interface CreateAppOptions {
   isRuntimeOriginAllowed?: (origin: string) => Promise<boolean>;
   readinessChecks: ReadinessChecks;
   rateLimitMax?: number;
+  metrics?: MetricsRegistry;
+  metricsToken?: string;
   v1Routers?: {
     auth: Router;
     organizations: Router;
@@ -28,6 +35,7 @@ export interface CreateAppOptions {
     runtime?: Router;
     conversations?: Router;
     tickets?: Router;
+    analytics?: Router;
   };
 }
 
@@ -36,6 +44,9 @@ export function createApp(options: CreateAppOptions): Express {
 
   app.disable("x-powered-by");
   app.use(requestIdMiddleware);
+  if (options.metrics) {
+    app.use(createMetricsMiddleware(options.metrics));
+  }
   app.use(createRequestLoggerMiddleware(options.logger));
   app.use(helmet());
 
@@ -92,6 +103,9 @@ export function createApp(options: CreateAppOptions): Express {
   app.use(express.urlencoded({ extended: false, limit: "1mb" }));
 
   app.use(createHealthRouter(options.readinessChecks));
+  if (options.metrics) {
+    app.use(createMetricsRouter(options.metrics, { metricsToken: options.metricsToken }));
+  }
 
   if (options.v1Routers) {
     app.use("/v1/auth", options.v1Routers.auth);
@@ -111,6 +125,9 @@ export function createApp(options: CreateAppOptions): Express {
     }
     if (options.v1Routers.tickets) {
       app.use("/v1/tickets", options.v1Routers.tickets);
+    }
+    if (options.v1Routers.analytics) {
+      app.use("/v1/analytics", options.v1Routers.analytics);
     }
   }
 
