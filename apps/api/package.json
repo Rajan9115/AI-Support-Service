@@ -15,6 +15,8 @@
   "dependencies": {
     "@resolveai/shared": "*",
     "argon2": "^0.45.2",
+    "bullmq": "^6.7.10",
+    "cheerio": "^1.2.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "express": "^5.3.0",
@@ -22,8 +24,10 @@
     "helmet": "^8.3.0",
     "ioredis": "^6.1.0",
     "jose": "^6.2.18",
+    "mammoth": "^1.13.0",
     "mongoose": "^9.13.1",
     "multer": "^2.5.0",
+    "pdf-parse": "^2.4.5",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
   },
@@ -34,6 +38,7 @@
     "@types/express": "^5.0.6",
     "@types/multer": "^2.3.0",
     "@types/node": "^20",
+    "@types/pdf-parse": "^1.1.5",
     "@types/supertest": "^7.2.1",
     "supertest": "^7.3.2",
     "tsx": "^4.23.15",
