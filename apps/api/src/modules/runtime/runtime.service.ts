@@ -1,6 +1,7 @@
 import type { Logger } from "pino";
 import type { WebhookEventPayloadMap, WebhookEventType } from "@resolveai/shared";
 import { forbiddenError, notFoundError, validationError } from "../../errors/app-error.js";
+import type { MetricsRegistry } from "../../infrastructure/metrics/metrics.js";
 import type { ConversationChannel, ConversationFeedback } from "../../models/conversation.model.js";
 import type { MessageCitation } from "../../models/message.model.js";
 import type {
@@ -24,6 +25,7 @@ import {
   INSUFFICIENT_EVIDENCE_MESSAGE,
   RagService,
 } from "../rag/rag.service.js";
+import type { QuotaService } from "../analytics/quota.service.js";
 import type { WebhookDispatcher } from "../webhooks/webhook.service.js";
 
 export interface RuntimeServiceDeps {
@@ -41,6 +43,8 @@ export interface RuntimeServiceDeps {
   escalationPolicy: EscalationPolicyService;
   sessionSecret: string;
   webhookDispatcher?: WebhookDispatcher;
+  quotaService?: QuotaService;
+  metrics?: MetricsRegistry;
   logger?: Logger;
 }
 
@@ -105,6 +109,45 @@ export class RuntimeService {
     userMessage: MessageRecord;
     assistantMessage: MessageRecord;
   }> {
+    if (params.conversationId && params.idempotencyKey) {
+      const existingUserMsg = await this.deps.messages.findByIdempotencyKey(
+        params.organizationId,
+        params.projectId,
+        params.conversationId,
+        params.idempotencyKey,
+      );
+      if (existingUserMsg) {
+        const existingReply = await this.deps.messages.findReplyToMessage(
+          params.organizationId,
+          params.projectId,
+          params.conversationId,
+          existingUserMsg.id,
+        );
+        const existingConversation = existingReply
+          ? await this.deps.conversations.findByIdInProject(
+              params.organizationId,
+              params.projectId,
+              params.conversationId,
+            )
+          : null;
+        if (existingReply && existingConversation) {
+          return {
+            conversation: existingConversation,
+            userMessage: existingUserMsg,
+            assistantMessage: existingReply,
+          };
+        }
+      }
+    }
+
+    if (this.deps.quotaService) {
+      await this.deps.quotaService.assertWithinUsageQuota(
+        params.organizationId,
+        "runtime_message",
+        1,
+      );
+    }
+
     let conversation: ConversationRecord;
     let conversationStarted = false;
     if (params.conversationId) {
@@ -128,30 +171,6 @@ export class RuntimeService {
         channel: params.channel ?? "api",
       });
       conversationStarted = true;
-    }
-
-    if (params.idempotencyKey) {
-      const existingUserMsg = await this.deps.messages.findByIdempotencyKey(
-        params.organizationId,
-        params.projectId,
-        conversation.id,
-        params.idempotencyKey,
-      );
-      if (existingUserMsg) {
-        const existingReply = await this.deps.messages.findReplyToMessage(
-          params.organizationId,
-          params.projectId,
-          conversation.id,
-          existingUserMsg.id,
-        );
-        if (existingReply) {
-          return {
-            conversation,
-            userMessage: existingUserMsg,
-            assistantMessage: existingReply,
-          };
-        }
-      }
     }
 
     const priorMessages = await this.deps.messages.listByConversationInProject(
@@ -214,19 +233,25 @@ export class RuntimeService {
       replyText =
         "I am connecting you with a human support agent who can assist you with this request.";
     } else if (this.deps.ragService) {
-      const ragResult = await this.deps.ragService.answerQuestion({
-        organizationId: params.organizationId,
-        projectId: params.projectId,
-        question: params.message,
-        history,
-        topK: agent?.ragTopK,
-        minScore: agent?.ragMinScore,
-        model: agent?.modelName,
-        temperature: agent?.temperature,
-        systemPromptOverride: activePrompt?.systemPrompt,
-        promptVersion: activePrompt ? `v${activePrompt.version}` : DEFAULT_RAG_PROMPT_VERSION,
-        requestId: params.requestId,
-      });
+      let ragResult: Awaited<ReturnType<RagService["answerQuestion"]>>;
+      try {
+        ragResult = await this.deps.ragService.answerQuestion({
+          organizationId: params.organizationId,
+          projectId: params.projectId,
+          question: params.message,
+          history,
+          topK: agent?.ragTopK,
+          minScore: agent?.ragMinScore,
+          model: agent?.modelName,
+          temperature: agent?.temperature,
+          systemPromptOverride: activePrompt?.systemPrompt,
+          promptVersion: activePrompt ? `v${activePrompt.version}` : DEFAULT_RAG_PROMPT_VERSION,
+          requestId: params.requestId,
+        });
+      } catch (err) {
+        this.deps.metrics?.recordAiProviderError();
+        throw err;
+      }
 
       replyText = ragResult.answer;
       citations = ragResult.citations;
@@ -317,6 +342,14 @@ export class RuntimeService {
         assistantMessage: MessageRecord;
       }
   > {
+    if (this.deps.quotaService) {
+      await this.deps.quotaService.assertWithinUsageQuota(
+        params.organizationId,
+        "runtime_message",
+        1,
+      );
+    }
+
     let conversation: ConversationRecord;
     let conversationStarted = false;
     if (params.conversationId) {
