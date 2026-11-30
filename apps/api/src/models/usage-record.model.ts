@@ -1,10 +1,7 @@
 import { Schema, model, type Document, type Types } from "mongoose";
 
 export type UsageMetricType =
-  | "runtime_message"
-  | "ai_input_tokens"
-  | "ai_output_tokens"
-  | "ingestion_chunks";
+  "runtime_message" | "ai_input_tokens" | "ai_output_tokens" | "ingestion_chunks";
 
 export interface UsageRecordDocument extends Document<Types.ObjectId> {
   organizationId: Types.ObjectId;
@@ -31,9 +28,6 @@ const usageRecordSchema = new Schema<UsageRecordDocument>(
 );
 
 usageRecordSchema.index({ organizationId: 1, createdAt: -1 });
-usageRecordSchema.index(
-  { organizationId: 1, metricType: 1, idempotencyKey: 1 },
-  { unique: true },
-);
+usageRecordSchema.index({ organizationId: 1, metricType: 1, idempotencyKey: 1 }, { unique: true });
 
 export const UsageRecordModel = model<UsageRecordDocument>("UsageRecord", usageRecordSchema);
