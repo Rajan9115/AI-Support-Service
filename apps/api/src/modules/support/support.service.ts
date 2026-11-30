@@ -1,3 +1,5 @@
+import type { Logger } from "pino";
+import type { WebhookEventPayloadMap, WebhookEventType } from "@resolveai/shared";
 import { notFoundError, validationError } from "../../errors/app-error.js";
 import type { RealtimeEmitter } from "../../infrastructure/realtime/socket.js";
 import type { ConversationStatus } from "../../models/conversation.model.js";
@@ -12,6 +14,7 @@ import type {
   TicketRecord,
   TicketRepository,
 } from "../../repositories/types.js";
+import type { WebhookDispatcher } from "../webhooks/webhook.service.js";
 
 export interface SupportServiceDeps {
   conversations: ConversationRepository;
@@ -20,6 +23,8 @@ export interface SupportServiceDeps {
   organizations: OrganizationRepository;
   auditLogs: AuditLogRepository;
   realtime: RealtimeEmitter;
+  webhookDispatcher?: WebhookDispatcher;
+  logger?: Logger;
 }
 
 export class SupportService {
@@ -124,6 +129,36 @@ export class SupportService {
       requestId,
     });
 
+    await this.emitWebhook(
+      organizationId,
+      updated.projectId,
+      "conversation.handover_requested",
+      `evt_handover_${updated.id}_${updated.updatedAt.getTime()}`,
+      {
+        conversationId: updated.id,
+        reason: updated.handoverReason,
+        assignedUserId: updated.assignedUserId,
+      },
+      requestId,
+    );
+
+    if (ticket) {
+      await this.emitWebhook(
+        organizationId,
+        ticket.projectId,
+        "ticket.created",
+        `evt_ticket_created_${ticket.id}`,
+        {
+          ticketId: ticket.id,
+          conversationId: ticket.conversationId,
+          title: ticket.title,
+          priority: ticket.priority,
+          status: ticket.status,
+        },
+        requestId,
+      );
+    }
+
     return { conversation: updated, ticket };
   }
 
@@ -187,6 +222,20 @@ export class SupportService {
       requestId,
     });
 
+    await this.emitWebhook(
+      organizationId,
+      updated.projectId,
+      "message.created",
+      `evt_msg_${message.id}`,
+      {
+        conversationId: updated.id,
+        messageId: message.id,
+        senderType: message.senderType,
+        content: message.content,
+      },
+      requestId,
+    );
+
     return { conversation: updated, message };
   }
 
@@ -233,6 +282,18 @@ export class SupportService {
       requestId,
     });
 
+    await this.emitWebhook(
+      organizationId,
+      updated.projectId,
+      "conversation.resolved",
+      `evt_conv_resolved_${updated.id}`,
+      {
+        conversationId: updated.id,
+        resolvedByUserId: actorId,
+      },
+      requestId,
+    );
+
     return updated;
   }
 
@@ -268,6 +329,21 @@ export class SupportService {
       resourceId: ticket.id,
       requestId,
     });
+
+    await this.emitWebhook(
+      organizationId,
+      ticket.projectId,
+      "ticket.created",
+      `evt_ticket_created_${ticket.id}`,
+      {
+        ticketId: ticket.id,
+        conversationId: ticket.conversationId,
+        title: ticket.title,
+        priority: ticket.priority,
+        status: ticket.status,
+      },
+      requestId,
+    );
 
     return ticket;
   }
@@ -316,6 +392,21 @@ export class SupportService {
       requestId,
     });
 
+    await this.emitWebhook(
+      organizationId,
+      updated.projectId,
+      "ticket.updated",
+      `evt_ticket_updated_${updated.id}_${updated.updatedAt.getTime()}`,
+      {
+        ticketId: updated.id,
+        conversationId: updated.conversationId,
+        status: updated.status,
+        priority: updated.priority,
+        assignedUserId: updated.assignedUserId,
+      },
+      requestId,
+    );
+
     return updated;
   }
 
@@ -351,6 +442,46 @@ export class SupportService {
       requestId,
     });
 
+    await this.emitWebhook(
+      organizationId,
+      updated.projectId,
+      "ticket.updated",
+      `evt_ticket_updated_${updated.id}_${updated.updatedAt.getTime()}`,
+      {
+        ticketId: updated.id,
+        conversationId: updated.conversationId,
+        status: updated.status,
+        priority: updated.priority,
+        assignedUserId: updated.assignedUserId,
+      },
+      requestId,
+    );
+
     return updated;
+  }
+
+  private async emitWebhook<TType extends WebhookEventType>(
+    organizationId: string,
+    projectId: string,
+    eventType: TType,
+    eventId: string,
+    data: WebhookEventPayloadMap[TType],
+    requestId: string,
+  ): Promise<void> {
+    if (!this.deps.webhookDispatcher) {
+      return;
+    }
+    try {
+      await this.deps.webhookDispatcher.dispatchEvent({
+        organizationId,
+        projectId,
+        eventType,
+        eventId,
+        data,
+        requestId,
+      });
+    } catch (err) {
+      this.deps.logger?.warn({ err, eventType, projectId }, "Failed to dispatch webhook event");
+    }
   }
 }
