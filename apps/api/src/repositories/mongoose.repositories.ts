@@ -893,7 +893,12 @@ export class MongooseConversationRepository implements ConversationRepository {
 
   async listByOrg(
     organizationId: string,
-    filter: { projectId?: string; status?: ConversationStatus; offset?: number; limit?: number } = {},
+    filter: {
+      projectId?: string;
+      status?: ConversationStatus;
+      offset?: number;
+      limit?: number;
+    } = {},
   ): Promise<ConversationRecord[]> {
     const query: Record<string, unknown> = { organizationId };
     if (filter.projectId) query.projectId = filter.projectId;
