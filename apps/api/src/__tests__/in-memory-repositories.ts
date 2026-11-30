@@ -6,6 +6,7 @@ import type {
   AuditLogInput,
   ConversationRecord,
   DocumentRecord,
+  ExternalIntegrationRecord,
   KnowledgeBaseRecord,
   MemberRecord,
   MessageRecord,
@@ -18,6 +19,8 @@ import type {
   ToolDefinitionRecord,
   UsageRecordInput,
   UserRecord,
+  WebhookDeliveryRecord,
+  WebhookRecord,
 } from "../repositories/types.js";
 
 export function createInMemoryRepositories(): CoreRepositories & {
@@ -39,6 +42,9 @@ export function createInMemoryRepositories(): CoreRepositories & {
   const messages: MessageRecord[] = [];
   const usageRecords: UsageRecordInput[] = [];
   const tickets: TicketRecord[] = [];
+  const webhooks: WebhookRecord[] = [];
+  const webhookDeliveries: WebhookDeliveryRecord[] = [];
+  const externalIntegrations: ExternalIntegrationRecord[] = [];
   const auditLogsList: AuditLogInput[] = [];
 
   return {
@@ -216,6 +222,9 @@ export function createInMemoryRepositories(): CoreRepositories & {
         if (idx === -1) return false;
         projects.splice(idx, 1);
         return true;
+      },
+      async isOriginAllowed(origin) {
+        return projects.some((p) => p.status === "active" && p.allowedOrigins.includes(origin));
       },
     },
     apiKeys: {
@@ -741,6 +750,224 @@ export function createInMemoryRepositories(): CoreRepositories & {
         if (input.assignedUserId !== undefined) found.assignedUserId = input.assignedUserId;
         found.updatedAt = new Date();
         return found;
+      },
+    },
+    webhooks: {
+      async create(input) {
+        const now = new Date();
+        const record: WebhookRecord = {
+          id: randomUUID(),
+          organizationId: input.organizationId,
+          projectId: input.projectId,
+          url: input.url,
+          description: input.description,
+          events: input.events,
+          secretPrefix: input.secretPrefix,
+          secretHash: input.secretHash,
+          encryptedSecret: input.encryptedSecret,
+          enabled: input.enabled ?? true,
+          createdByUserId: input.createdByUserId,
+          createdAt: now,
+          updatedAt: now,
+        };
+        webhooks.push(record);
+        return record;
+      },
+      async findByIdInProject(organizationId, projectId, webhookId) {
+        return (
+          webhooks.find(
+            (w) =>
+              w.id === webhookId &&
+              w.organizationId === organizationId &&
+              w.projectId === projectId,
+          ) ?? null
+        );
+      },
+      async listByProjectInOrg(organizationId, projectId) {
+        return webhooks.filter(
+          (w) => w.organizationId === organizationId && w.projectId === projectId,
+        );
+      },
+      async listEnabledForEvent(organizationId, projectId, eventType) {
+        return webhooks.filter(
+          (w) =>
+            w.organizationId === organizationId &&
+            w.projectId === projectId &&
+            w.enabled &&
+            w.events.includes(eventType),
+        );
+      },
+      async updateByIdInProject(organizationId, projectId, webhookId, input) {
+        const found = webhooks.find(
+          (w) =>
+            w.id === webhookId && w.organizationId === organizationId && w.projectId === projectId,
+        );
+        if (!found) return null;
+        if (input.url !== undefined) found.url = input.url;
+        if (input.description !== undefined) found.description = input.description;
+        if (input.events !== undefined) found.events = input.events;
+        if (input.enabled !== undefined) found.enabled = input.enabled;
+        if (input.secretPrefix !== undefined) found.secretPrefix = input.secretPrefix;
+        if (input.secretHash !== undefined) found.secretHash = input.secretHash;
+        if (input.encryptedSecret !== undefined) found.encryptedSecret = input.encryptedSecret;
+        found.updatedAt = new Date();
+        return found;
+      },
+      async deleteByIdInProject(organizationId, projectId, webhookId) {
+        const idx = webhooks.findIndex(
+          (w) =>
+            w.id === webhookId && w.organizationId === organizationId && w.projectId === projectId,
+        );
+        if (idx === -1) return false;
+        webhooks.splice(idx, 1);
+        return true;
+      },
+    },
+    webhookDeliveries: {
+      async createIdempotent(input) {
+        const existing = webhookDeliveries.find(
+          (d) => d.webhookId === input.webhookId && d.eventId === input.eventId,
+        );
+        if (existing) {
+          return { record: existing, created: false };
+        }
+        const now = new Date();
+        const record: WebhookDeliveryRecord = {
+          id: randomUUID(),
+          organizationId: input.organizationId,
+          projectId: input.projectId,
+          webhookId: input.webhookId,
+          eventId: input.eventId,
+          eventType: input.eventType,
+          payload: input.payload,
+          status: "pending",
+          attemptCount: 0,
+          maxAttempts: input.maxAttempts ?? 4,
+          createdAt: now,
+          updatedAt: now,
+        };
+        webhookDeliveries.push(record);
+        return { record, created: true };
+      },
+      async findByIdInOrg(organizationId, deliveryId) {
+        return (
+          webhookDeliveries.find(
+            (d) => d.id === deliveryId && d.organizationId === organizationId,
+          ) ?? null
+        );
+      },
+      async listByWebhookInProject(organizationId, projectId, webhookId, limit = 50) {
+        return webhookDeliveries
+          .filter(
+            (d) =>
+              d.organizationId === organizationId &&
+              d.projectId === projectId &&
+              d.webhookId === webhookId,
+          )
+          .slice()
+          .reverse()
+          .slice(0, limit);
+      },
+      async updateDeliveryOutcome(organizationId, deliveryId, input) {
+        const found = webhookDeliveries.find(
+          (d) => d.id === deliveryId && d.organizationId === organizationId,
+        );
+        if (!found) return null;
+        found.status = input.status;
+        found.attemptCount = input.attemptCount;
+        found.nextAttemptAt = input.nextAttemptAt;
+        found.lastHttpStatus = input.lastHttpStatus;
+        found.lastError = input.lastError;
+        found.responseSnippet = input.responseSnippet;
+        found.deliveredAt = input.deliveredAt;
+        found.updatedAt = new Date();
+        return found;
+      },
+    },
+    externalIntegrations: {
+      async create(input) {
+        const now = new Date();
+        const record: ExternalIntegrationRecord = {
+          id: randomUUID(),
+          organizationId: input.organizationId,
+          projectId: input.projectId,
+          name: input.name,
+          description: input.description,
+          baseUrl: input.baseUrl,
+          allowedPaths: input.allowedPaths,
+          method: input.method,
+          timeoutMs: input.timeoutMs,
+          maxResponseBytes: input.maxResponseBytes,
+          authType: input.authType,
+          authHeaderName: input.authHeaderName,
+          encryptedSecret: input.encryptedSecret,
+          secretHint: input.secretHint,
+          enabled: input.enabled ?? true,
+          requiresApproval: input.requiresApproval ?? false,
+          createdByUserId: input.createdByUserId,
+          createdAt: now,
+          updatedAt: now,
+        };
+        externalIntegrations.push(record);
+        return record;
+      },
+      async findByIdInProject(organizationId, projectId, integrationId) {
+        return (
+          externalIntegrations.find(
+            (i) =>
+              i.id === integrationId &&
+              i.organizationId === organizationId &&
+              i.projectId === projectId,
+          ) ?? null
+        );
+      },
+      async findByNameInProject(organizationId, projectId, name) {
+        return (
+          externalIntegrations.find(
+            (i) =>
+              i.name === name && i.organizationId === organizationId && i.projectId === projectId,
+          ) ?? null
+        );
+      },
+      async listByProjectInOrg(organizationId, projectId) {
+        return externalIntegrations.filter(
+          (i) => i.organizationId === organizationId && i.projectId === projectId,
+        );
+      },
+      async updateByIdInProject(organizationId, projectId, integrationId, input) {
+        const found = externalIntegrations.find(
+          (i) =>
+            i.id === integrationId &&
+            i.organizationId === organizationId &&
+            i.projectId === projectId,
+        );
+        if (!found) return null;
+        if (input.name !== undefined) found.name = input.name;
+        if (input.description !== undefined) found.description = input.description;
+        if (input.baseUrl !== undefined) found.baseUrl = input.baseUrl;
+        if (input.allowedPaths !== undefined) found.allowedPaths = input.allowedPaths;
+        if (input.method !== undefined) found.method = input.method;
+        if (input.timeoutMs !== undefined) found.timeoutMs = input.timeoutMs;
+        if (input.maxResponseBytes !== undefined) found.maxResponseBytes = input.maxResponseBytes;
+        if (input.authType !== undefined) found.authType = input.authType;
+        if (input.authHeaderName !== undefined) found.authHeaderName = input.authHeaderName;
+        if (input.encryptedSecret !== undefined) found.encryptedSecret = input.encryptedSecret;
+        if (input.secretHint !== undefined) found.secretHint = input.secretHint;
+        if (input.enabled !== undefined) found.enabled = input.enabled;
+        if (input.requiresApproval !== undefined) found.requiresApproval = input.requiresApproval;
+        found.updatedAt = new Date();
+        return found;
+      },
+      async deleteByIdInProject(organizationId, projectId, integrationId) {
+        const idx = externalIntegrations.findIndex(
+          (i) =>
+            i.id === integrationId &&
+            i.organizationId === organizationId &&
+            i.projectId === projectId,
+        );
+        if (idx === -1) return false;
+        externalIntegrations.splice(idx, 1);
+        return true;
       },
     },
   };
