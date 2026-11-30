@@ -128,34 +128,41 @@ describe("Phase 9: Support Operations, Human Handover, Tickets, Realtime, and Is
     const orgA = request.agent(app);
     const orgB = request.agent(app);
 
-    await orgA.post("/v1/auth/register").send({
+    const regA = await orgA.post("/v1/auth/register").send({
       email: "a@sup.com",
       password: "Password123!",
-      name: "A",
+      name: "Org A Owner",
       organizationName: "Sup Org A",
     });
+    expect(regA.status).toBe(201);
 
-    await orgB.post("/v1/auth/register").send({
+    const regB = await orgB.post("/v1/auth/register").send({
       email: "b@sup.com",
       password: "Password123!",
-      name: "B",
+      name: "Org B Owner",
       organizationName: "Sup Org B",
     });
+    expect(regB.status).toBe(201);
 
-    const projA = await orgA.post("/v1/projects").send({ name: "A", slug: "a" });
+    const projA = await orgA.post("/v1/projects").send({ name: "Proj A", slug: "proj-a" });
+    expect(projA.status).toBe(201);
+
     const sesA = await request(app)
       .post("/v1/runtime/sessions")
       .send({ publicId: projA.body.data.publicId });
+    expect(sesA.status).toBe(201);
 
     const chatA = await request(app)
       .post("/v1/runtime/chat")
       .set("Authorization", `Bearer ${sesA.body.data.token}`)
       .send({ message: "Hello" });
+    expect(chatA.status).toBe(200);
     const convAId = chatA.body.data.conversation.id as string;
 
     const ticketA = await orgA
       .post("/v1/tickets")
       .send({ conversationId: convAId, title: "Org A Ticket" });
+    expect(ticketA.status).toBe(201);
     const ticketAId = ticketA.body.data.id as string;
 
     // Org B cannot access Org A's conversation or ticket
