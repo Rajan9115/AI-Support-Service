@@ -1,0 +1,93 @@
+services:
+  mongodb:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - resolveai_mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - resolveai_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.api
+    restart: unless-stopped
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      MONGODB_URI: ${MONGODB_URI:?MONGODB_URI must be provided by secret manager}
+      REDIS_URL: ${REDIS_URL:?REDIS_URL must be provided by secret manager}
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET must be provided by secret manager}
+      ALLOWED_DASHBOARD_ORIGINS: ${ALLOWED_DASHBOARD_ORIGINS:?ALLOWED_DASHBOARD_ORIGINS required}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-text-embedding-004}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+    ports:
+      - "4000:4000"
+    volumes:
+      - resolveai_private_storage:/app/.storage/private
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.api
+    command: ["node", "apps/api/dist/worker.js"]
+    restart: unless-stopped
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      MONGODB_URI: ${MONGODB_URI:?MONGODB_URI must be provided by secret manager}
+      REDIS_URL: ${REDIS_URL:?REDIS_URL must be provided by secret manager}
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET must be provided by secret manager}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-text-embedding-004}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - resolveai_private_storage:/app/.storage/private
+
+  dashboard:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.dashboard
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:?NEXT_PUBLIC_API_BASE_URL required}
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:?NEXT_PUBLIC_API_BASE_URL required}
+    ports:
+      - "3000:3000"
+
+volumes:
+  resolveai_mongo_data:
+  resolveai_redis_data:
+  resolveai_private_storage:
