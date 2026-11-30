@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { CoreRepositories } from "../container.js";
 import type {
+  AgentRecord,
   ApiKeyRecord,
   AuditLogInput,
   DocumentRecord,
@@ -9,7 +10,9 @@ import type {
   OrganizationRecord,
   ProjectKnowledgeBaseRecord,
   ProjectRecord,
+  PromptVersionRecord,
   SessionRecord,
+  ToolDefinitionRecord,
   UserRecord,
 } from "../repositories/types.js";
 
@@ -25,6 +28,9 @@ export function createInMemoryRepositories(): CoreRepositories & {
   const knowledgeBases: KnowledgeBaseRecord[] = [];
   const projectKnowledgeBases: ProjectKnowledgeBaseRecord[] = [];
   const documents: DocumentRecord[] = [];
+  const agents: AgentRecord[] = [];
+  const promptVersions: PromptVersionRecord[] = [];
+  const toolDefinitions: ToolDefinitionRecord[] = [];
   const auditLogsList: AuditLogInput[] = [];
 
   return {
@@ -409,6 +415,141 @@ export function createInMemoryRepositories(): CoreRepositories & {
         found.status = "deleted";
         found.updatedAt = new Date();
         return found;
+      },
+    },
+    agents: {
+      async findByProjectInOrg(organizationId, projectId) {
+        return (
+          agents.find((a) => a.organizationId === organizationId && a.projectId === projectId) ??
+          null
+        );
+      },
+      async upsertForProject(input) {
+        const existing = agents.find(
+          (a) => a.organizationId === input.organizationId && a.projectId === input.projectId,
+        );
+        const now = new Date();
+        if (existing) {
+          existing.name = input.name;
+          if (input.modelName !== undefined) existing.modelName = input.modelName;
+          if (input.temperature !== undefined) existing.temperature = input.temperature;
+          if (input.maxTokens !== undefined) existing.maxTokens = input.maxTokens;
+          if (input.ragTopK !== undefined) existing.ragTopK = input.ragTopK;
+          if (input.ragMinScore !== undefined) existing.ragMinScore = input.ragMinScore;
+          if (input.tone !== undefined) existing.tone = input.tone;
+          if (input.language !== undefined) existing.language = input.language;
+          if (input.enabledTools !== undefined) existing.enabledTools = input.enabledTools;
+          if (input.handoverRules !== undefined) existing.handoverRules = input.handoverRules;
+          existing.updatedAt = now;
+          return existing;
+        }
+        const record: AgentRecord = {
+          id: randomUUID(),
+          organizationId: input.organizationId,
+          projectId: input.projectId,
+          name: input.name,
+          activePromptVersionId: input.activePromptVersionId,
+          modelName: input.modelName ?? "gemini-2.5-flash",
+          temperature: input.temperature ?? 0.2,
+          maxTokens: input.maxTokens ?? 1024,
+          ragTopK: input.ragTopK ?? 5,
+          ragMinScore: input.ragMinScore ?? 0.65,
+          tone: input.tone ?? "professional",
+          language: input.language ?? "en",
+          enabledTools: input.enabledTools ?? ["knowledge_search", "request_handover"],
+          handoverRules: input.handoverRules ?? {
+            allowCustomerRequest: true,
+            minConfidenceScore: 0.65,
+            sensitiveKeywords: ["fraud", "chargeback", "legal"],
+          },
+          createdAt: now,
+          updatedAt: now,
+        };
+        agents.push(record);
+        return record;
+      },
+      async setActivePromptVersion(organizationId, agentId, promptVersionId) {
+        const found = agents.find((a) => a.id === agentId && a.organizationId === organizationId);
+        if (!found) return null;
+        found.activePromptVersionId = promptVersionId;
+        found.updatedAt = new Date();
+        return found;
+      },
+    },
+    promptVersions: {
+      async create(input) {
+        const record: PromptVersionRecord = {
+          id: randomUUID(),
+          organizationId: input.organizationId,
+          projectId: input.projectId,
+          agentId: input.agentId,
+          version: input.version,
+          systemPrompt: input.systemPrompt,
+          createdByUserId: input.createdByUserId,
+          createdAt: new Date(),
+        };
+        promptVersions.push(record);
+        return record;
+      },
+      async listByAgentInOrg(organizationId, agentId) {
+        return promptVersions
+          .filter((p) => p.organizationId === organizationId && p.agentId === agentId)
+          .sort((a, b) => b.version - a.version);
+      },
+      async findByIdInOrg(organizationId, promptVersionId) {
+        return (
+          promptVersions.find(
+            (p) => p.id === promptVersionId && p.organizationId === organizationId,
+          ) ?? null
+        );
+      },
+    },
+    toolDefinitions: {
+      async upsert(input) {
+        const existing = toolDefinitions.find(
+          (t) =>
+            t.organizationId === input.organizationId &&
+            t.projectId === input.projectId &&
+            t.name === input.name,
+        );
+        const now = new Date();
+        if (existing) {
+          existing.description = input.description;
+          if (input.enabled !== undefined) existing.enabled = input.enabled;
+          if (input.requiresApproval !== undefined)
+            existing.requiresApproval = input.requiresApproval;
+          if (input.timeoutMs !== undefined) existing.timeoutMs = input.timeoutMs;
+          if (input.allowedEndpoint !== undefined) existing.allowedEndpoint = input.allowedEndpoint;
+          existing.updatedAt = now;
+          return existing;
+        }
+        const record: ToolDefinitionRecord = {
+          id: randomUUID(),
+          organizationId: input.organizationId,
+          projectId: input.projectId,
+          name: input.name,
+          description: input.description,
+          enabled: input.enabled ?? true,
+          requiresApproval: input.requiresApproval ?? false,
+          timeoutMs: input.timeoutMs ?? 5000,
+          allowedEndpoint: input.allowedEndpoint,
+          createdAt: now,
+          updatedAt: now,
+        };
+        toolDefinitions.push(record);
+        return record;
+      },
+      async listByProjectInOrg(organizationId, projectId) {
+        return toolDefinitions.filter(
+          (t) => t.organizationId === organizationId && t.projectId === projectId,
+        );
+      },
+      async findByNameInProject(organizationId, projectId, name) {
+        return (
+          toolDefinitions.find(
+            (t) => t.organizationId === organizationId && t.projectId === projectId && t.name === name,
+          ) ?? null
+        );
       },
     },
   };
