@@ -111,15 +111,30 @@ export interface SafeFetchOptions {
   fetchImpl?: typeof fetch;
 }
 
-export async function safeFetchWithRedirects(
+export interface SafeHttpRequestOptions extends SafeFetchOptions {
+  method?: "GET" | "POST";
+  headers?: Record<string, string>;
+  body?: string;
+}
+
+export interface SafeHttpResponse {
+  finalUrl: string;
+  status: number;
+  ok: boolean;
+  contentType: string;
+  body: string;
+}
+
+export async function safeHttpRequestWithRedirects(
   rawUrl: string,
-  options: SafeFetchOptions = {},
-): Promise<{ finalUrl: string; contentType: string; body: string }> {
+  options: SafeHttpRequestOptions = {},
+): Promise<SafeHttpResponse> {
   const maxRedirects = options.maxRedirects ?? 5;
   const maxBytes = options.maxBytes ?? 2 * 1024 * 1024;
   const timeoutMs = options.timeoutMs ?? 10_000;
   const lookup = options.lookup ?? defaultDnsLookup;
   const fetchImpl = options.fetchImpl ?? fetch;
+  const method = options.method ?? "GET";
 
   let currentUrl = rawUrl;
   for (let hop = 0; hop <= maxRedirects; hop++) {
@@ -130,12 +145,14 @@ export async function safeFetchWithRedirects(
     let response: Response;
     try {
       response = await fetchImpl(safeUrl.toString(), {
-        method: "GET",
+        method,
         redirect: "manual",
         signal: controller.signal,
         headers: {
-          "User-Agent": "ResolveAI-Crawler/1.0",
+          "User-Agent": "ResolveAI-HttpClient/1.0",
+          ...(options.headers ?? {}),
         },
+        ...(method === "POST" && options.body !== undefined ? { body: options.body } : {}),
       });
     } finally {
       clearTimeout(timer);
@@ -150,10 +167,6 @@ export async function safeFetchWithRedirects(
       continue;
     }
 
-    if (!response.ok) {
-      throw validationError(`Target URL returned HTTP ${response.status}.`);
-    }
-
     const arrayBuffer = await response.arrayBuffer();
     if (arrayBuffer.byteLength > maxBytes) {
       throw validationError(`Response body exceeds maximum allowed ${maxBytes} bytes.`);
@@ -161,10 +174,31 @@ export async function safeFetchWithRedirects(
 
     return {
       finalUrl: safeUrl.toString(),
+      status: response.status,
+      ok: response.ok,
       contentType: response.headers.get("content-type") ?? "text/plain",
       body: Buffer.from(arrayBuffer).toString("utf-8"),
     };
   }
 
   throw validationError("Too many HTTP redirects.");
+}
+
+export async function safeFetchWithRedirects(
+  rawUrl: string,
+  options: SafeFetchOptions = {},
+): Promise<{ finalUrl: string; contentType: string; body: string }> {
+  const result = await safeHttpRequestWithRedirects(rawUrl, {
+    ...options,
+    method: "GET",
+    headers: { "User-Agent": "ResolveAI-Crawler/1.0" },
+  });
+  if (!result.ok) {
+    throw validationError(`Target URL returned HTTP ${result.status}.`);
+  }
+  return {
+    finalUrl: result.finalUrl,
+    contentType: result.contentType,
+    body: result.body,
+  };
 }
