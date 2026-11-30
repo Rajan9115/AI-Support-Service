@@ -547,7 +547,8 @@ export function createInMemoryRepositories(): CoreRepositories & {
       async findByNameInProject(organizationId, projectId, name) {
         return (
           toolDefinitions.find(
-            (t) => t.organizationId === organizationId && t.projectId === projectId && t.name === name,
+            (t) =>
+              t.organizationId === organizationId && t.projectId === projectId && t.name === name,
           ) ?? null
         );
       },
