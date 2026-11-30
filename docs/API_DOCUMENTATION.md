@@ -94,3 +94,15 @@
 - `POST /v1/conversations/:conversationId/handover`
 - `POST /v1/conversations/:conversationId/messages`
 - `POST /v1/conversations/:conversationId/resolve`
+
+### Webhooks & External Integrations (Phase 10)
+
+- `GET/POST /v1/projects/:projectId/webhooks`
+- `PATCH/DELETE /v1/projects/:projectId/webhooks/:webhookId`
+- `POST /v1/projects/:projectId/webhooks/:webhookId/rotate-secret`
+- `GET /v1/projects/:projectId/webhooks/:webhookId/deliveries`
+- `POST /v1/projects/:projectId/webhooks/:webhookId/test`
+- `POST /v1/projects/:projectId/webhooks/:webhookId/deliveries/:deliveryId/replay`
+- `GET/POST /v1/projects/:projectId/integrations`
+- `PATCH/DELETE /v1/projects/:projectId/integrations/:integrationId`
+- `POST /v1/projects/:projectId/integrations/:integrationId/execute`
