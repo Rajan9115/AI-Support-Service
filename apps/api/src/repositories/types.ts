@@ -16,6 +16,7 @@ import type {
 } from "../models/message.model.js";
 import type { OrganizationPlan, OrganizationStatus } from "../models/organization.model.js";
 import type { ProjectStatus } from "../models/project.model.js";
+import type { TicketPriority, TicketStatus } from "../models/ticket.model.js";
 import type { UsageMetricType } from "../models/usage-record.model.js";
 import type { UserStatus } from "../models/user.model.js";
 
@@ -498,9 +499,10 @@ export interface ConversationRepository {
     projectId: string,
     conversationId: string,
   ): Promise<ConversationRecord | null>;
+  findByIdInOrg(organizationId: string, conversationId: string): Promise<ConversationRecord | null>;
   listByOrg(
     organizationId: string,
-    filter?: { projectId?: string; status?: ConversationStatus; limit?: number },
+    filter?: { projectId?: string; status?: ConversationStatus; offset?: number; limit?: number },
   ): Promise<ConversationRecord[]>;
   updateByIdInProject(
     organizationId: string,
@@ -553,4 +555,49 @@ export interface MessageRepository {
 export interface UsageRecordRepository {
   recordIdempotent(input: UsageRecordInput): Promise<void>;
   listByOrg(organizationId: string, limit?: number): Promise<UsageRecordInput[]>;
+}
+
+export interface TicketRecord {
+  id: string;
+  organizationId: string;
+  projectId: string;
+  conversationId: string;
+  title: string;
+  status: TicketStatus;
+  priority: TicketPriority;
+  assignedUserId?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface TicketRepository {
+  create(input: {
+    organizationId: string;
+    projectId: string;
+    conversationId: string;
+    title: string;
+    priority?: TicketPriority;
+    assignedUserId?: string;
+  }): Promise<TicketRecord>;
+  findByIdInOrg(organizationId: string, ticketId: string): Promise<TicketRecord | null>;
+  listByOrg(
+    organizationId: string,
+    filter?: {
+      projectId?: string;
+      status?: TicketStatus;
+      priority?: TicketPriority;
+      offset?: number;
+      limit?: number;
+    },
+  ): Promise<TicketRecord[]>;
+  updateByIdInOrg(
+    organizationId: string,
+    ticketId: string,
+    input: {
+      title?: string;
+      status?: TicketStatus;
+      priority?: TicketPriority;
+      assignedUserId?: string;
+    },
+  ): Promise<TicketRecord | null>;
 }
