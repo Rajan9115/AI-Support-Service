@@ -1,0 +1,86 @@
+import { UnrecoverableError, Worker } from "bullmq";
+import { loadApiEnv } from "./config/env.js";
+import { AppError } from "./errors/app-error.js";
+import { createMongoLifecycle } from "./infrastructure/database/mongo.js";
+import { createLogger } from "./infrastructure/logger/logger.js";
+import { createRedisLifecycle } from "./infrastructure/redis/redis.js";
+import { LocalPrivateObjectStorage } from "./infrastructure/storage/object-storage.js";
+import { IngestionProcessor } from "./modules/ingestion/ingestion.processor.js";
+import {
+  INGESTION_QUEUE_NAME,
+  type IngestionJobPayload,
+} from "./modules/ingestion/ingestion.queue.js";
+import { DeterministicStubEmbeddingProvider } from "./providers/embedding.provider.js";
+import {
+  MongooseDocumentChunkRepository,
+  MongooseDocumentRepository,
+} from "./repositories/mongoose.repositories.js";
+
+async function startWorker(): Promise<void> {
+  const env = loadApiEnv();
+  const logger = createLogger(env.LOG_LEVEL);
+  const mongo = createMongoLifecycle(env.MONGODB_URI, logger);
+  const redis = createRedisLifecycle(env.REDIS_URL, logger);
+
+  await mongo.connect();
+  await redis.connect();
+
+  const processor = new IngestionProcessor({
+    documents: new MongooseDocumentRepository(),
+    chunks: new MongooseDocumentChunkRepository(),
+    storage: new LocalPrivateObjectStorage(".storage/private", env.SESSION_SECRET),
+    embeddings: new DeterministicStubEmbeddingProvider(),
+    logger,
+  });
+
+  const worker = new Worker<IngestionJobPayload>(
+    INGESTION_QUEUE_NAME,
+    async (job) => {
+      try {
+        await processor.processDocumentJob(job.data);
+      } catch (err) {
+        if (err instanceof AppError && !err.retryable) {
+          throw new UnrecoverableError(err.message);
+        }
+        throw err;
+      }
+    },
+    {
+      connection: redis.client as never,
+      concurrency: 2,
+    },
+  );
+
+  worker.on("failed", (job, err) => {
+    logger.error(
+      {
+        jobId: job?.id,
+        documentId: job?.data?.documentId,
+        attemptsMade: job?.attemptsMade,
+        err,
+      },
+      "Ingestion worker job failed",
+    );
+  });
+
+  logger.info({ queue: INGESTION_QUEUE_NAME }, "ResolveAI ingestion worker started");
+
+  let shuttingDown = false;
+  const shutdown = async (signal: string): Promise<void> => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    logger.info({ signal }, "Shutting down ingestion worker");
+    await worker.close();
+    await Promise.allSettled([mongo.disconnect(), redis.disconnect()]);
+    process.exit(0);
+  };
+
+  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  process.on("SIGINT", () => void shutdown("SIGINT"));
+}
+
+void startWorker().catch((err: unknown) => {
+  const fallbackLogger = createLogger("error");
+  fallbackLogger.fatal({ err }, "Failed to start ResolveAI ingestion worker");
+  process.exit(1);
+});
