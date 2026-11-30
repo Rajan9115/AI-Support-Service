@@ -17,7 +17,11 @@ import type { VectorSearchRepository } from "../../repositories/vector-search.re
 import type { AiMessage, AiProvider } from "../../providers/ai.provider.js";
 import { signRuntimeToken } from "../../security/crypto.js";
 import { EscalationPolicyService } from "../agents/escalation.service.js";
-import { DEFAULT_RAG_PROMPT_VERSION, INSUFFICIENT_EVIDENCE_MESSAGE, RagService } from "../rag/rag.service.js";
+import {
+  DEFAULT_RAG_PROMPT_VERSION,
+  INSUFFICIENT_EVIDENCE_MESSAGE,
+  RagService,
+} from "../rag/rag.service.js";
 
 export interface RuntimeServiceDeps {
   projects: ProjectRepository;
