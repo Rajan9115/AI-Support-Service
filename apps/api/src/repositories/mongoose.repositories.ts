@@ -602,7 +602,7 @@ export class MongooseDocumentChunkRepository implements DocumentChunkRepository 
       return [];
     }
     const inserted = await DocumentChunkModel.insertMany(chunks);
-    return inserted.map(toDocumentChunkRecord);
+    return inserted.map((doc) => toDocumentChunkRecord(doc as unknown as DocumentChunkDocument));
   }
 
   async listByDocumentInOrg(
