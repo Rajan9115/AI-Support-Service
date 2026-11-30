@@ -16,6 +16,7 @@ import { createHealthRouter, type ReadinessChecks } from "./routes/health.routes
 export interface CreateAppOptions {
   logger: Logger;
   allowedOrigins: string[];
+  isRuntimeOriginAllowed?: (origin: string) => Promise<boolean>;
   readinessChecks: ReadinessChecks;
   rateLimitMax?: number;
   v1Routers?: {
@@ -39,15 +40,33 @@ export function createApp(options: CreateAppOptions): Express {
   app.use(helmet());
 
   app.use(
-    cors({
-      origin(origin, callback) {
-        if (!origin || options.allowedOrigins.includes(origin)) {
-          callback(null, true);
-          return;
-        }
-        callback(forbiddenError("Origin not allowed by CORS policy."));
-      },
-      credentials: true,
+    cors((req, callback) => {
+      const requestOrigin = req.header("origin");
+      if (!requestOrigin || options.allowedOrigins.includes(requestOrigin)) {
+        callback(null, { origin: true, credentials: true });
+        return;
+      }
+
+      const targetPath = req.originalUrl ?? req.url ?? "";
+      if (targetPath.startsWith("/v1/runtime") && options.isRuntimeOriginAllowed) {
+        void options
+          .isRuntimeOriginAllowed(requestOrigin)
+          .then((allowed) => {
+            if (allowed) {
+              callback(null, { origin: true, credentials: false });
+              return;
+            }
+            callback(forbiddenError("Origin not allowed by CORS policy."));
+          })
+          .catch((err: unknown) => {
+            callback(
+              err instanceof Error ? err : forbiddenError("Origin not allowed by CORS policy."),
+            );
+          });
+        return;
+      }
+
+      callback(forbiddenError("Origin not allowed by CORS policy."));
     }),
   );
 
