@@ -8,6 +8,7 @@ import { createAuthRouter } from "./modules/auth/auth.routes.js";
 import { createDocumentRouter } from "./modules/knowledge-bases/document.routes.js";
 import { createKnowledgeBaseRouter } from "./modules/knowledge-bases/knowledge-base.routes.js";
 import { KnowledgeBaseService } from "./modules/knowledge-bases/knowledge-base.service.js";
+import type { IngestionQueueAdapter } from "./modules/ingestion/ingestion.queue.js";
 import { OrganizationService } from "./modules/organizations/organization.service.js";
 import { createOrganizationRouter } from "./modules/organizations/organization.routes.js";
 import { ProjectService } from "./modules/projects/project.service.js";
@@ -66,6 +67,7 @@ export function createV1Modules(params: {
   sessionSecret: string;
   isProduction: boolean;
   storage?: ObjectStorageAdapter;
+  ingestionQueue?: IngestionQueueAdapter;
 }) {
   const { repositories } = params;
 
@@ -99,6 +101,7 @@ export function createV1Modules(params: {
     projects: repositories.projects,
     storage,
     auditLogs: repositories.auditLogs,
+    ingestionQueue: params.ingestionQueue,
   });
 
   const requireAuth = createRequireAuthMiddleware({
