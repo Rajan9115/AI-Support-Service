@@ -1,3 +1,9 @@
+import type {
+  ExternalIntegrationAuthType,
+  ExternalIntegrationMethod,
+  WebhookDeliveryStatus,
+  WebhookEventType,
+} from "@resolveai/shared";
 import {
   AgentModel,
   type AgentDocument,
@@ -51,6 +57,16 @@ import {
 } from "../models/ticket.model.js";
 import { UsageRecordModel } from "../models/usage-record.model.js";
 import { UserModel, type UserDocument } from "../models/user.model.js";
+import {
+  ExternalIntegrationModel,
+  type ExternalIntegrationDocument,
+} from "../models/external-integration.model.js";
+import {
+  WebhookDeliveryModel,
+  WebhookModel,
+  type WebhookDeliveryDocument,
+  type WebhookDocument,
+} from "../models/webhook.model.js";
 import type {
   AgentRecord,
   AgentRepository,
@@ -65,6 +81,8 @@ import type {
   DocumentChunkRepository,
   DocumentRecord,
   DocumentRepository,
+  ExternalIntegrationRecord,
+  ExternalIntegrationRepository,
   KnowledgeBaseRecord,
   KnowledgeBaseRepository,
   MemberRecord,
@@ -88,6 +106,10 @@ import type {
   UsageRecordRepository,
   UserRecord,
   UserRepository,
+  WebhookDeliveryRecord,
+  WebhookDeliveryRepository,
+  WebhookRecord,
+  WebhookRepository,
 } from "./types.js";
 
 function toUserRecord(doc: UserDocument): UserRecord {
@@ -349,6 +371,11 @@ export class MongooseProjectRepository implements ProjectRepository {
   async deleteByIdInOrg(organizationId: string, projectId: string): Promise<boolean> {
     const res = await ProjectModel.deleteOne({ _id: projectId, organizationId });
     return res.deletedCount > 0;
+  }
+
+  async isOriginAllowed(origin: string): Promise<boolean> {
+    const found = await ProjectModel.exists({ status: "active", allowedOrigins: origin });
+    return Boolean(found);
   }
 }
 
@@ -1091,5 +1118,311 @@ export class MongooseTicketRepository implements TicketRepository {
       { new: true, runValidators: true },
     );
     return doc ? toTicketRecord(doc) : null;
+  }
+}
+
+function toWebhookRecord(doc: WebhookDocument): WebhookRecord {
+  return {
+    id: doc._id.toString(),
+    organizationId: doc.organizationId.toString(),
+    projectId: doc.projectId.toString(),
+    url: doc.url,
+    description: doc.description,
+    events: doc.events,
+    secretPrefix: doc.secretPrefix,
+    secretHash: doc.secretHash,
+    encryptedSecret: doc.encryptedSecret,
+    enabled: doc.enabled,
+    createdByUserId: doc.createdByUserId.toString(),
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+export class MongooseWebhookRepository implements WebhookRepository {
+  async create(input: {
+    organizationId: string;
+    projectId: string;
+    url: string;
+    description?: string;
+    events: WebhookEventType[];
+    secretPrefix: string;
+    secretHash: string;
+    encryptedSecret: string;
+    enabled?: boolean;
+    createdByUserId: string;
+  }): Promise<WebhookRecord> {
+    const doc = await WebhookModel.create(input);
+    return toWebhookRecord(doc);
+  }
+
+  async findByIdInProject(
+    organizationId: string,
+    projectId: string,
+    webhookId: string,
+  ): Promise<WebhookRecord | null> {
+    const doc = await WebhookModel.findOne({ _id: webhookId, organizationId, projectId });
+    return doc ? toWebhookRecord(doc) : null;
+  }
+
+  async listByProjectInOrg(organizationId: string, projectId: string): Promise<WebhookRecord[]> {
+    const docs = await WebhookModel.find({ organizationId, projectId }).sort({ createdAt: -1 });
+    return docs.map(toWebhookRecord);
+  }
+
+  async listEnabledForEvent(
+    organizationId: string,
+    projectId: string,
+    eventType: WebhookEventType,
+  ): Promise<WebhookRecord[]> {
+    const docs = await WebhookModel.find({
+      organizationId,
+      projectId,
+      enabled: true,
+      events: eventType,
+    });
+    return docs.map(toWebhookRecord);
+  }
+
+  async updateByIdInProject(
+    organizationId: string,
+    projectId: string,
+    webhookId: string,
+    input: {
+      url?: string;
+      description?: string;
+      events?: WebhookEventType[];
+      enabled?: boolean;
+      secretPrefix?: string;
+      secretHash?: string;
+      encryptedSecret?: string;
+    },
+  ): Promise<WebhookRecord | null> {
+    const doc = await WebhookModel.findOneAndUpdate(
+      { _id: webhookId, organizationId, projectId },
+      { $set: input },
+      { new: true, runValidators: true },
+    );
+    return doc ? toWebhookRecord(doc) : null;
+  }
+
+  async deleteByIdInProject(
+    organizationId: string,
+    projectId: string,
+    webhookId: string,
+  ): Promise<boolean> {
+    const res = await WebhookModel.deleteOne({ _id: webhookId, organizationId, projectId });
+    return res.deletedCount > 0;
+  }
+}
+
+function toWebhookDeliveryRecord(doc: WebhookDeliveryDocument): WebhookDeliveryRecord {
+  return {
+    id: doc._id.toString(),
+    organizationId: doc.organizationId.toString(),
+    projectId: doc.projectId.toString(),
+    webhookId: doc.webhookId.toString(),
+    eventId: doc.eventId,
+    eventType: doc.eventType,
+    payload: doc.payload,
+    status: doc.status,
+    attemptCount: doc.attemptCount,
+    maxAttempts: doc.maxAttempts,
+    nextAttemptAt: doc.nextAttemptAt,
+    lastHttpStatus: doc.lastHttpStatus,
+    lastError: doc.lastError,
+    responseSnippet: doc.responseSnippet,
+    deliveredAt: doc.deliveredAt,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+export class MongooseWebhookDeliveryRepository implements WebhookDeliveryRepository {
+  async createIdempotent(input: {
+    organizationId: string;
+    projectId: string;
+    webhookId: string;
+    eventId: string;
+    eventType: WebhookEventType;
+    payload: Record<string, unknown>;
+    maxAttempts?: number;
+  }): Promise<{ record: WebhookDeliveryRecord; created: boolean }> {
+    const existing = await WebhookDeliveryModel.findOne({
+      webhookId: input.webhookId,
+      eventId: input.eventId,
+    });
+    if (existing) {
+      return { record: toWebhookDeliveryRecord(existing), created: false };
+    }
+    const doc = await WebhookDeliveryModel.create({
+      ...input,
+      status: "pending",
+      attemptCount: 0,
+      maxAttempts: input.maxAttempts ?? 4,
+    });
+    return { record: toWebhookDeliveryRecord(doc), created: true };
+  }
+
+  async findByIdInOrg(
+    organizationId: string,
+    deliveryId: string,
+  ): Promise<WebhookDeliveryRecord | null> {
+    const doc = await WebhookDeliveryModel.findOne({ _id: deliveryId, organizationId });
+    return doc ? toWebhookDeliveryRecord(doc) : null;
+  }
+
+  async listByWebhookInProject(
+    organizationId: string,
+    projectId: string,
+    webhookId: string,
+    limit: number = 50,
+  ): Promise<WebhookDeliveryRecord[]> {
+    const docs = await WebhookDeliveryModel.find({ organizationId, projectId, webhookId })
+      .sort({ createdAt: -1 })
+      .limit(limit);
+    return docs.map(toWebhookDeliveryRecord);
+  }
+
+  async updateDeliveryOutcome(
+    organizationId: string,
+    deliveryId: string,
+    input: {
+      status: WebhookDeliveryStatus;
+      attemptCount: number;
+      nextAttemptAt?: Date;
+      lastHttpStatus?: number;
+      lastError?: string;
+      responseSnippet?: string;
+      deliveredAt?: Date;
+    },
+  ): Promise<WebhookDeliveryRecord | null> {
+    const doc = await WebhookDeliveryModel.findOneAndUpdate(
+      { _id: deliveryId, organizationId },
+      { $set: input },
+      { new: true, runValidators: true },
+    );
+    return doc ? toWebhookDeliveryRecord(doc) : null;
+  }
+}
+
+function toExternalIntegrationRecord(doc: ExternalIntegrationDocument): ExternalIntegrationRecord {
+  return {
+    id: doc._id.toString(),
+    organizationId: doc.organizationId.toString(),
+    projectId: doc.projectId.toString(),
+    name: doc.name,
+    description: doc.description,
+    baseUrl: doc.baseUrl,
+    allowedPaths: doc.allowedPaths,
+    method: doc.method,
+    timeoutMs: doc.timeoutMs,
+    maxResponseBytes: doc.maxResponseBytes,
+    authType: doc.authType,
+    authHeaderName: doc.authHeaderName,
+    encryptedSecret: doc.encryptedSecret,
+    secretHint: doc.secretHint,
+    enabled: doc.enabled,
+    requiresApproval: doc.requiresApproval,
+    createdByUserId: doc.createdByUserId.toString(),
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+export class MongooseExternalIntegrationRepository implements ExternalIntegrationRepository {
+  async create(input: {
+    organizationId: string;
+    projectId: string;
+    name: string;
+    description: string;
+    baseUrl: string;
+    allowedPaths: string[];
+    method: ExternalIntegrationMethod;
+    timeoutMs: number;
+    maxResponseBytes: number;
+    authType: ExternalIntegrationAuthType;
+    authHeaderName?: string;
+    encryptedSecret?: string;
+    secretHint?: string;
+    enabled?: boolean;
+    requiresApproval?: boolean;
+    createdByUserId: string;
+  }): Promise<ExternalIntegrationRecord> {
+    const doc = await ExternalIntegrationModel.create(input);
+    return toExternalIntegrationRecord(doc);
+  }
+
+  async findByIdInProject(
+    organizationId: string,
+    projectId: string,
+    integrationId: string,
+  ): Promise<ExternalIntegrationRecord | null> {
+    const doc = await ExternalIntegrationModel.findOne({
+      _id: integrationId,
+      organizationId,
+      projectId,
+    });
+    return doc ? toExternalIntegrationRecord(doc) : null;
+  }
+
+  async findByNameInProject(
+    organizationId: string,
+    projectId: string,
+    name: string,
+  ): Promise<ExternalIntegrationRecord | null> {
+    const doc = await ExternalIntegrationModel.findOne({ organizationId, projectId, name });
+    return doc ? toExternalIntegrationRecord(doc) : null;
+  }
+
+  async listByProjectInOrg(
+    organizationId: string,
+    projectId: string,
+  ): Promise<ExternalIntegrationRecord[]> {
+    const docs = await ExternalIntegrationModel.find({ organizationId, projectId }).sort({
+      createdAt: -1,
+    });
+    return docs.map(toExternalIntegrationRecord);
+  }
+
+  async updateByIdInProject(
+    organizationId: string,
+    projectId: string,
+    integrationId: string,
+    input: {
+      name?: string;
+      description?: string;
+      baseUrl?: string;
+      allowedPaths?: string[];
+      method?: ExternalIntegrationMethod;
+      timeoutMs?: number;
+      maxResponseBytes?: number;
+      authType?: ExternalIntegrationAuthType;
+      authHeaderName?: string;
+      encryptedSecret?: string;
+      secretHint?: string;
+      enabled?: boolean;
+      requiresApproval?: boolean;
+    },
+  ): Promise<ExternalIntegrationRecord | null> {
+    const doc = await ExternalIntegrationModel.findOneAndUpdate(
+      { _id: integrationId, organizationId, projectId },
+      { $set: input },
+      { new: true, runValidators: true },
+    );
+    return doc ? toExternalIntegrationRecord(doc) : null;
+  }
+
+  async deleteByIdInProject(
+    organizationId: string,
+    projectId: string,
+    integrationId: string,
+  ): Promise<boolean> {
+    const res = await ExternalIntegrationModel.deleteOne({
+      _id: integrationId,
+      organizationId,
+      projectId,
+    });
+    return res.deletedCount > 0;
   }
 }
