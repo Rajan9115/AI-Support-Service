@@ -32,6 +32,11 @@ const createFaqSchema = z.object({
   content: z.string().min(10).max(50000),
 });
 
+const registerWebsiteSchema = z.object({
+  url: z.string().url(),
+  title: z.string().min(2).max(200).optional(),
+});
+
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_UPLOAD_SIZE_BYTES },
@@ -162,6 +167,37 @@ export function createKnowledgeBaseRouter(params: {
         req.requestId,
       );
       sendSuccess(res, doc, 201);
+    },
+  );
+
+  router.post(
+    "/:knowledgeBaseId/websites",
+    requireRole("owner", "admin"),
+    validateRequest({ params: kbParamsSchema, body: registerWebsiteSchema }),
+    async (req: Request, res: Response) => {
+      const doc = await params.knowledgeBaseService.registerWebsiteDocument(
+        req.tenant!.organizationId,
+        req.params.knowledgeBaseId as string,
+        req.auth!.userId,
+        req.body,
+        req.requestId,
+      );
+      sendSuccess(res, doc, 201);
+    },
+  );
+
+  router.post(
+    "/:knowledgeBaseId/sync",
+    requireRole("owner", "admin"),
+    validateRequest({ params: kbParamsSchema }),
+    async (req: Request, res: Response) => {
+      const result = await params.knowledgeBaseService.syncKnowledgeBase(
+        req.tenant!.organizationId,
+        req.params.knowledgeBaseId as string,
+        req.auth!.userId,
+        req.requestId,
+      );
+      sendSuccess(res, result, 202);
     },
   );
 
