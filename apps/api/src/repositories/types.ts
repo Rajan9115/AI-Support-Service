@@ -1,4 +1,5 @@
 import type { AuditActorType } from "../models/audit-log.model.js";
+import type { ChunkMetadata } from "../models/document-chunk.model.js";
 import type { DocumentLifecycleStatus, DocumentSourceType } from "../models/document.model.js";
 import type { KnowledgeBaseStatus } from "../models/knowledge-base.model.js";
 import type { MemberRole, MemberStatus } from "../models/organization-member.model.js";
@@ -285,7 +286,47 @@ export interface DocumentRepository {
       status?: DocumentLifecycleStatus;
       errorCode?: string;
       errorMessage?: string;
+      chunkCount?: number;
     },
   ): Promise<DocumentRecord | null>;
   markDeletedInOrg(organizationId: string, documentId: string): Promise<DocumentRecord | null>;
+}
+
+export interface DocumentChunkRecord {
+  id: string;
+  organizationId: string;
+  knowledgeBaseId: string;
+  documentId: string;
+  version: number;
+  chunkIndex: number;
+  content: string;
+  tokenCount: number;
+  embedding: number[];
+  embeddingModel: string;
+  metadata: ChunkMetadata;
+  createdAt: Date;
+}
+
+export interface DocumentChunkInput {
+  organizationId: string;
+  knowledgeBaseId: string;
+  documentId: string;
+  version: number;
+  chunkIndex: number;
+  content: string;
+  tokenCount: number;
+  embedding: number[];
+  embeddingModel: string;
+  metadata: ChunkMetadata;
+}
+
+export interface DocumentChunkRepository {
+  replaceChunksForDocumentVersion(
+    organizationId: string,
+    documentId: string,
+    version: number,
+    chunks: DocumentChunkInput[],
+  ): Promise<DocumentChunkRecord[]>;
+  listByDocumentInOrg(organizationId: string, documentId: string): Promise<DocumentChunkRecord[]>;
+  deleteByDocumentInOrg(organizationId: string, documentId: string): Promise<void>;
 }
