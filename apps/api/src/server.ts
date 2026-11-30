@@ -4,6 +4,11 @@ import { getAllowedDashboardOrigins, loadApiEnv } from "./config/env.js";
 import { createMongooseRepositories, createV1Modules } from "./container.js";
 import { createMongoLifecycle } from "./infrastructure/database/mongo.js";
 import { createLogger } from "./infrastructure/logger/logger.js";
+import {
+  createSocketIoRealtime,
+  noopRealtimeEmitter,
+  type RealtimeEmitter,
+} from "./infrastructure/realtime/socket.js";
 import { createRedisLifecycle } from "./infrastructure/redis/redis.js";
 import { BullMqIngestionQueue } from "./modules/ingestion/ingestion.queue.js";
 import { GeminiAiProvider } from "./providers/gemini.provider.js";
@@ -26,18 +31,28 @@ async function startServer(): Promise<void> {
       })
     : undefined;
 
+  const repositories = createMongooseRepositories();
+  let realtimeTarget: RealtimeEmitter = noopRealtimeEmitter;
+  const realtimeProxy: RealtimeEmitter = {
+    emitNewMessage: (event) => realtimeTarget.emitNewMessage(event),
+    emitConversationUpdated: (event) => realtimeTarget.emitConversationUpdated(event),
+    close: () => realtimeTarget.close(),
+  };
+
   const v1 = createV1Modules({
-    repositories: createMongooseRepositories(),
+    repositories,
     sessionSecret: env.SESSION_SECRET,
     isProduction: env.NODE_ENV === "production",
     ingestionQueue,
     aiProvider,
     logger,
+    realtime: realtimeProxy,
   });
 
+  const allowedOrigins = getAllowedDashboardOrigins(env);
   const app = createApp({
     logger,
-    allowedOrigins: getAllowedDashboardOrigins(env),
+    allowedOrigins,
     readinessChecks: {
       checkMongo: mongo.isReady,
       checkRedis: redis.isReady,
@@ -49,11 +64,24 @@ async function startServer(): Promise<void> {
       knowledgeBases: v1.knowledgeBaseRouter,
       documents: v1.documentRouter,
       runtime: v1.runtimeRouter,
+      conversations: v1.conversationsRouter,
+      tickets: v1.ticketsRouter,
     },
   });
 
   const server: Server = app.listen(env.PORT, () => {
     logger.info({ port: env.PORT, env: env.NODE_ENV }, "ResolveAI API server listening");
+  });
+
+  realtimeTarget = createSocketIoRealtime({
+    httpServer: server,
+    allowedOrigins,
+    sessionSecret: env.SESSION_SECRET,
+    resolveUserOrgId: async (userId) => {
+      const memberships = await repositories.organizations.listMembersByUser(userId);
+      return memberships[0]?.organizationId ?? null;
+    },
+    logger,
   });
 
   let shuttingDown = false;
@@ -78,7 +106,12 @@ async function startServer(): Promise<void> {
 
     try {
       await closeHttp;
-      await Promise.allSettled([ingestionQueue.close(), mongo.disconnect(), redis.disconnect()]);
+      await Promise.allSettled([
+        realtimeProxy.close(),
+        ingestionQueue.close(),
+        mongo.disconnect(),
+        redis.disconnect(),
+      ]);
       clearTimeout(forceTimeout);
       process.exit(0);
     } catch (err) {
