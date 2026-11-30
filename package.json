@@ -12,10 +12,10 @@
   ],
   "scripts": {
     "dev": "npm run dev --workspaces --if-present",
-    "build": "npm run build --workspace=@resolveai/shared && npm run build --workspace=@resolveai/api && npm run build --workspace=@resolveai/dashboard",
+    "build": "npm run build --workspace=@resolveai/shared && npm run build --workspace=@resolveai/sdk && npm run build --workspace=@resolveai/widget && npm run build --workspace=@resolveai/api && npm run build --workspace=@resolveai/dashboard",
     "lint": "npm run lint --workspaces --if-present",
-    "typecheck": "npm run build --workspace=@resolveai/shared && npm run typecheck --workspaces --if-present",
-    "test": "npm run build --workspace=@resolveai/shared && npm test --workspaces --if-present",
+    "typecheck": "npm run build --workspace=@resolveai/shared && npm run build --workspace=@resolveai/sdk && npm run typecheck --workspaces --if-present",
+    "test": "npm run build --workspace=@resolveai/shared && npm run build --workspace=@resolveai/sdk && npm run build --workspace=@resolveai/widget && npm test --workspaces --if-present",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
