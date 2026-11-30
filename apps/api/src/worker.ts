@@ -3,6 +3,7 @@ import { loadApiEnv } from "./config/env.js";
 import { AppError } from "./errors/app-error.js";
 import { createMongoLifecycle } from "./infrastructure/database/mongo.js";
 import { createLogger } from "./infrastructure/logger/logger.js";
+import { MetricsRegistry } from "./infrastructure/metrics/metrics.js";
 import { createRedisLifecycle } from "./infrastructure/redis/redis.js";
 import { LocalPrivateObjectStorage } from "./infrastructure/storage/object-storage.js";
 import { IngestionProcessor } from "./modules/ingestion/ingestion.processor.js";
@@ -22,6 +23,7 @@ import {
   MongooseDocumentChunkRepository,
   MongooseDocumentRepository,
   MongooseProjectRepository,
+  MongooseUsageRecordRepository,
   MongooseWebhookDeliveryRepository,
   MongooseWebhookRepository,
 } from "./repositories/mongoose.repositories.js";
@@ -47,12 +49,15 @@ async function startWorker(): Promise<void> {
       })
     : new DeterministicStubEmbeddingProvider();
 
+  const metrics = new MetricsRegistry();
   const processor = new IngestionProcessor({
     documents: new MongooseDocumentRepository(),
     chunks: new MongooseDocumentChunkRepository(),
     storage: new LocalPrivateObjectStorage(".storage/private", env.SESSION_SECRET),
     embeddings,
     logger,
+    usageRecords: new MongooseUsageRecordRepository(),
+    metrics,
   });
 
   const worker = new Worker<IngestionJobPayload>(
@@ -94,6 +99,7 @@ async function startWorker(): Promise<void> {
     auditLogs: new MongooseAuditLogRepository(),
     sessionSecret: env.SESSION_SECRET,
     logger,
+    metrics,
   });
 
   const webhookWorker = new Worker<WebhookDeliveryJobPayload>(
