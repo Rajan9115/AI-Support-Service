@@ -75,3 +75,51 @@ export async function verifyAccessToken(
     return null;
   }
 }
+
+export interface RuntimeSessionClaims {
+  organizationId: string;
+  projectId: string;
+  endUserId?: string;
+}
+
+export async function signRuntimeToken(
+  claims: RuntimeSessionClaims,
+  secret: string,
+  expiresInSeconds: number = 3600,
+): Promise<string> {
+  const key = new TextEncoder().encode(secret);
+  return new SignJWT({
+    typ: "runtime",
+    organizationId: claims.organizationId,
+    projectId: claims.projectId,
+    ...(claims.endUserId ? { endUserId: claims.endUserId } : {}),
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(`${expiresInSeconds}s`)
+    .sign(key);
+}
+
+export async function verifyRuntimeToken(
+  token: string,
+  secret: string,
+): Promise<RuntimeSessionClaims | null> {
+  try {
+    const key = new TextEncoder().encode(secret);
+    const { payload } = await jwtVerify(token, key, { algorithms: ["HS256"] });
+    if (
+      payload.typ !== "runtime" ||
+      typeof payload.organizationId !== "string" ||
+      typeof payload.projectId !== "string"
+    ) {
+      return null;
+    }
+    return {
+      organizationId: payload.organizationId,
+      projectId: payload.projectId,
+      ...(typeof payload.endUserId === "string" ? { endUserId: payload.endUserId } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
