@@ -1,4 +1,4 @@
-import { ERROR_CODES, type ErrorCode } from "@resolveai/shared";
+import { ERROR_CODES, type ErrorCode } from "@resolveai/shared/errors";
 
 export interface ResolveAIErrorOptions {
   message: string;
