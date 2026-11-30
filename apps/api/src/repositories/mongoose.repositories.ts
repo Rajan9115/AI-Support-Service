@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import type {
   ExternalIntegrationAuthType,
   ExternalIntegrationMethod,
@@ -11,7 +12,7 @@ import {
   type HandoverRules,
 } from "../models/agent.model.js";
 import { ApiKeyModel, type ApiKeyDocument } from "../models/api-key.model.js";
-import { AuditLogModel } from "../models/audit-log.model.js";
+import { AuditLogModel, type AuditLogDocument } from "../models/audit-log.model.js";
 import {
   ConversationModel,
   type ConversationChannel,
@@ -55,7 +56,7 @@ import {
   type TicketPriority,
   type TicketStatus,
 } from "../models/ticket.model.js";
-import { UsageRecordModel } from "../models/usage-record.model.js";
+import { UsageRecordModel, type UsageMetricType } from "../models/usage-record.model.js";
 import { UserModel, type UserDocument } from "../models/user.model.js";
 import {
   ExternalIntegrationModel,
@@ -73,6 +74,7 @@ import type {
   ApiKeyRecord,
   ApiKeyRepository,
   AuditLogInput,
+  AuditLogRecord,
   AuditLogRepository,
   ConversationRecord,
   ConversationRepository,
@@ -430,9 +432,55 @@ export class MongooseApiKeyRepository implements ApiKeyRepository {
   }
 }
 
+function toAuditLogRecord(doc: AuditLogDocument): AuditLogRecord {
+  return {
+    id: doc._id.toString(),
+    organizationId: doc.organizationId.toString(),
+    projectId: doc.projectId?.toString(),
+    actorType: doc.actorType,
+    actorId: doc.actorId,
+    action: doc.action,
+    resourceType: doc.resourceType,
+    resourceId: doc.resourceId,
+    metadata: doc.metadata,
+    requestId: doc.requestId,
+    createdAt: doc.createdAt,
+  };
+}
+
 export class MongooseAuditLogRepository implements AuditLogRepository {
   async record(input: AuditLogInput): Promise<void> {
     await AuditLogModel.create(input);
+  }
+
+  async listByOrg(
+    organizationId: string,
+    filter: {
+      projectId?: string;
+      action?: string;
+      resourceType?: string;
+      offset?: number;
+      limit?: number;
+    } = {},
+  ): Promise<AuditLogRecord[]> {
+    const query: Record<string, unknown> = { organizationId };
+    if (filter.projectId) query.projectId = filter.projectId;
+    if (filter.action) query.action = filter.action;
+    if (filter.resourceType) query.resourceType = filter.resourceType;
+
+    const docs = await AuditLogModel.find(query)
+      .sort({ createdAt: -1 })
+      .skip(filter.offset ?? 0)
+      .limit(filter.limit ?? 50);
+    return docs.map(toAuditLogRecord);
+  }
+
+  async deleteOlderThan(organizationId: string, cutoffDate: Date): Promise<number> {
+    const res = await AuditLogModel.deleteMany({
+      organizationId,
+      createdAt: { $lt: cutoffDate },
+    });
+    return res.deletedCount ?? 0;
   }
 }
 
@@ -606,6 +654,14 @@ export class MongooseDocumentRepository implements DocumentRepository {
     const docs = await DocumentModel.find({
       organizationId,
       knowledgeBaseId,
+      status: { $ne: "deleted" },
+    }).sort({ updatedAt: -1 });
+    return docs.map(toDocumentRecord);
+  }
+
+  async listByOrg(organizationId: string): Promise<DocumentRecord[]> {
+    const docs = await DocumentModel.find({
+      organizationId,
       status: { $ne: "deleted" },
     }).sort({ updatedAt: -1 });
     return docs.map(toDocumentRecord);
@@ -1044,6 +1100,46 @@ export class MongooseUsageRecordRepository implements UsageRecordRepository {
       quantity: d.quantity,
       idempotencyKey: d.idempotencyKey,
     }));
+  }
+
+  async aggregateByOrg(
+    organizationId: string,
+    filter: { since?: Date; projectId?: string } = {},
+  ): Promise<Record<UsageMetricType, number>> {
+    const totals: Record<UsageMetricType, number> = {
+      runtime_message: 0,
+      ai_input_tokens: 0,
+      ai_output_tokens: 0,
+      ingestion_chunks: 0,
+      tool_execution: 0,
+    };
+
+    const match: Record<string, unknown> = {
+      organizationId: Types.ObjectId.isValid(organizationId)
+        ? new Types.ObjectId(organizationId)
+        : organizationId,
+    };
+    if (filter.projectId) {
+      match.projectId = Types.ObjectId.isValid(filter.projectId)
+        ? new Types.ObjectId(filter.projectId)
+        : filter.projectId;
+    }
+    if (filter.since) {
+      match.createdAt = { $gte: filter.since };
+    }
+
+    const grouped = await UsageRecordModel.aggregate<{ _id: UsageMetricType; total: number }>([
+      { $match: match },
+      { $group: { _id: "$metricType", total: { $sum: "$quantity" } } },
+    ]);
+
+    for (const row of grouped) {
+      if (row._id in totals) {
+        totals[row._id] = row.total;
+      }
+    }
+
+    return totals;
   }
 }
 
