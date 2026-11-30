@@ -115,8 +115,7 @@ export function createRuntimeRouter(params: {
         }
       } catch (err) {
         const code = err instanceof AppError ? err.code : ERROR_CODES.INTERNAL_ERROR;
-        const message =
-          err instanceof AppError ? err.message : "Streaming response interrupted.";
+        const message = err instanceof AppError ? err.message : "Streaming response interrupted.";
         writeEvent({ type: "error", code, message, requestId: req.requestId });
       } finally {
         if (!res.writableEnded) {
