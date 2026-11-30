@@ -36,7 +36,10 @@ export class SupportService {
     organizationId: string,
     conversationId: string,
   ): Promise<{ conversation: ConversationRecord; messages: MessageRecord[] }> {
-    const conversation = await this.deps.conversations.findByIdInOrg(organizationId, conversationId);
+    const conversation = await this.deps.conversations.findByIdInOrg(
+      organizationId,
+      conversationId,
+    );
     if (!conversation) {
       throw notFoundError("Conversation not found.");
     }
@@ -56,7 +59,10 @@ export class SupportService {
     input: { reason?: string; assignToUserId?: string; createTicketTitle?: string },
     requestId: string,
   ): Promise<{ conversation: ConversationRecord; ticket?: TicketRecord }> {
-    const conversation = await this.deps.conversations.findByIdInOrg(organizationId, conversationId);
+    const conversation = await this.deps.conversations.findByIdInOrg(
+      organizationId,
+      conversationId,
+    );
     if (!conversation) {
       throw notFoundError("Conversation not found.");
     }
@@ -128,7 +134,10 @@ export class SupportService {
     content: string,
     requestId: string,
   ): Promise<{ conversation: ConversationRecord; message: MessageRecord }> {
-    const conversation = await this.deps.conversations.findByIdInOrg(organizationId, conversationId);
+    const conversation = await this.deps.conversations.findByIdInOrg(
+      organizationId,
+      conversationId,
+    );
     if (!conversation) {
       throw notFoundError("Conversation not found.");
     }
@@ -187,7 +196,10 @@ export class SupportService {
     actorId: string,
     requestId: string,
   ): Promise<ConversationRecord> {
-    const conversation = await this.deps.conversations.findByIdInOrg(organizationId, conversationId);
+    const conversation = await this.deps.conversations.findByIdInOrg(
+      organizationId,
+      conversationId,
+    );
     if (!conversation) {
       throw notFoundError("Conversation not found.");
     }
