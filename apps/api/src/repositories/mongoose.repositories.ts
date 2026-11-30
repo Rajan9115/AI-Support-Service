@@ -43,6 +43,12 @@ import {
   ToolDefinitionModel,
   type ToolDefinitionDocument,
 } from "../models/tool-definition.model.js";
+import {
+  TicketModel,
+  type TicketDocument,
+  type TicketPriority,
+  type TicketStatus,
+} from "../models/ticket.model.js";
 import { UsageRecordModel } from "../models/usage-record.model.js";
 import { UserModel, type UserDocument } from "../models/user.model.js";
 import type {
@@ -74,6 +80,8 @@ import type {
   PromptVersionRepository,
   SessionRecord,
   SessionRepository,
+  TicketRecord,
+  TicketRepository,
   ToolDefinitionRecord,
   ToolDefinitionRepository,
   UsageRecordInput,
@@ -875,9 +883,17 @@ export class MongooseConversationRepository implements ConversationRepository {
     return doc ? toConversationRecord(doc) : null;
   }
 
+  async findByIdInOrg(
+    organizationId: string,
+    conversationId: string,
+  ): Promise<ConversationRecord | null> {
+    const doc = await ConversationModel.findOne({ _id: conversationId, organizationId });
+    return doc ? toConversationRecord(doc) : null;
+  }
+
   async listByOrg(
     organizationId: string,
-    filter: { projectId?: string; status?: ConversationStatus; limit?: number } = {},
+    filter: { projectId?: string; status?: ConversationStatus; offset?: number; limit?: number } = {},
   ): Promise<ConversationRecord[]> {
     const query: Record<string, unknown> = { organizationId };
     if (filter.projectId) query.projectId = filter.projectId;
@@ -885,6 +901,7 @@ export class MongooseConversationRepository implements ConversationRepository {
 
     const docs = await ConversationModel.find(query)
       .sort({ updatedAt: -1 })
+      .skip(filter.offset ?? 0)
       .limit(filter.limit ?? 50);
     return docs.map(toConversationRecord);
   }
@@ -995,5 +1012,79 @@ export class MongooseUsageRecordRepository implements UsageRecordRepository {
       quantity: d.quantity,
       idempotencyKey: d.idempotencyKey,
     }));
+  }
+}
+
+function toTicketRecord(doc: TicketDocument): TicketRecord {
+  return {
+    id: doc._id.toString(),
+    organizationId: doc.organizationId.toString(),
+    projectId: doc.projectId.toString(),
+    conversationId: doc.conversationId.toString(),
+    title: doc.title,
+    status: doc.status,
+    priority: doc.priority,
+    assignedUserId: doc.assignedUserId?.toString(),
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+export class MongooseTicketRepository implements TicketRepository {
+  async create(input: {
+    organizationId: string;
+    projectId: string;
+    conversationId: string;
+    title: string;
+    priority?: TicketPriority;
+    assignedUserId?: string;
+  }): Promise<TicketRecord> {
+    const doc = await TicketModel.create(input);
+    return toTicketRecord(doc);
+  }
+
+  async findByIdInOrg(organizationId: string, ticketId: string): Promise<TicketRecord | null> {
+    const doc = await TicketModel.findOne({ _id: ticketId, organizationId });
+    return doc ? toTicketRecord(doc) : null;
+  }
+
+  async listByOrg(
+    organizationId: string,
+    filter: {
+      projectId?: string;
+      status?: TicketStatus;
+      priority?: TicketPriority;
+      offset?: number;
+      limit?: number;
+    } = {},
+  ): Promise<TicketRecord[]> {
+    const query: Record<string, unknown> = { organizationId };
+    if (filter.projectId) query.projectId = filter.projectId;
+    if (filter.status) query.status = filter.status;
+    if (filter.priority) query.priority = filter.priority;
+
+    const docs = await TicketModel.find(query)
+      .sort({ updatedAt: -1 })
+      .skip(filter.offset ?? 0)
+      .limit(filter.limit ?? 50);
+    return docs.map(toTicketRecord);
+  }
+
+  async updateByIdInOrg(
+    organizationId: string,
+    ticketId: string,
+    input: {
+      title?: string;
+      status?: TicketStatus;
+      priority?: TicketPriority;
+      assignedUserId?: string;
+    },
+  ): Promise<TicketRecord | null> {
+    const doc = await TicketModel.findOneAndUpdate(
+      { _id: ticketId, organizationId },
+      { $set: input },
+      { new: true, runValidators: true },
+    );
+    return doc ? toTicketRecord(doc) : null;
   }
 }
