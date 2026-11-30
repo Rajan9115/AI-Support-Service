@@ -60,16 +60,6 @@ import type {
   UserRecord,
   UserRepository,
 } from "./types.js";
-  OrganizationRepository,
-  ProjectKnowledgeBaseRecord,
-  ProjectKnowledgeBaseRepository,
-  ProjectRecord,
-  ProjectRepository,
-  SessionRecord,
-  SessionRepository,
-  UserRecord,
-  UserRepository,
-} from "./types.js";
 
 function toUserRecord(doc: UserDocument): UserRecord {
   return {
