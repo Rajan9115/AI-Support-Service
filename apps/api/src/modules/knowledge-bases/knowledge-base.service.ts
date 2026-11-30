@@ -14,6 +14,8 @@ import type {
 } from "../../repositories/types.js";
 import { sha256Hex } from "../../security/crypto.js";
 import { validateUploadedFile } from "../../security/file-validation.js";
+import { assertSafePublicUrl } from "../../security/ssrf-guard.js";
+import type { IngestionQueueAdapter } from "../ingestion/ingestion.queue.js";
 
 export interface KnowledgeBaseServiceDeps {
   knowledgeBases: KnowledgeBaseRepository;
@@ -22,6 +24,7 @@ export interface KnowledgeBaseServiceDeps {
   projects: ProjectRepository;
   storage: ObjectStorageAdapter;
   auditLogs: AuditLogRepository;
+  ingestionQueue?: IngestionQueueAdapter;
 }
 
 export class KnowledgeBaseService {
@@ -254,6 +257,8 @@ export class KnowledgeBaseService {
       requestId,
     });
 
+    await this.enqueueDocument(doc, requestId);
+
     return doc;
   }
 
@@ -291,6 +296,8 @@ export class KnowledgeBaseService {
       metadata: { knowledgeBaseId },
       requestId,
     });
+
+    await this.enqueueDocument(doc, requestId);
 
     return doc;
   }
@@ -376,6 +383,96 @@ export class KnowledgeBaseService {
       action: "document.deleted",
       resourceType: "document",
       resourceId: deleted.id,
+      requestId,
+    });
+  }
+
+  async registerWebsiteDocument(
+    organizationId: string,
+    knowledgeBaseId: string,
+    actorId: string,
+    input: { url: string; title?: string },
+    requestId: string,
+  ): Promise<DocumentRecord> {
+    const kb = await this.deps.knowledgeBases.findByIdInOrg(organizationId, knowledgeBaseId);
+    if (!kb) {
+      throw notFoundError("Knowledge base not found.");
+    }
+
+    const safeUrl = await assertSafePublicUrl(input.url);
+    const normalizedUrl = safeUrl.toString();
+    const doc = await this.deps.documents.create({
+      organizationId,
+      knowledgeBaseId,
+      sourceType: "website",
+      title: input.title?.trim() || safeUrl.hostname,
+      sourceUri: normalizedUrl,
+      contentHash: sha256Hex(normalizedUrl),
+      version: 1,
+      status: "pending",
+    });
+
+    await this.deps.auditLogs.record({
+      organizationId,
+      actorType: "user",
+      actorId,
+      action: "document.website_registered",
+      resourceType: "document",
+      resourceId: doc.id,
+      metadata: { knowledgeBaseId, url: normalizedUrl },
+      requestId,
+    });
+
+    await this.enqueueDocument(doc, requestId);
+    return doc;
+  }
+
+  async syncKnowledgeBase(
+    organizationId: string,
+    knowledgeBaseId: string,
+    actorId: string,
+    requestId: string,
+  ): Promise<{ enqueuedCount: number }> {
+    const kb = await this.deps.knowledgeBases.findByIdInOrg(organizationId, knowledgeBaseId);
+    if (!kb) {
+      throw notFoundError("Knowledge base not found.");
+    }
+
+    const docs = await this.deps.documents.listByKnowledgeBaseInOrg(
+      organizationId,
+      knowledgeBaseId,
+    );
+    let enqueuedCount = 0;
+    for (const doc of docs) {
+      if (doc.status !== "deleted") {
+        await this.enqueueDocument(doc, requestId);
+        enqueuedCount += 1;
+      }
+    }
+
+    await this.deps.auditLogs.record({
+      organizationId,
+      actorType: "user",
+      actorId,
+      action: "knowledge_base.sync_requested",
+      resourceType: "knowledge_base",
+      resourceId: knowledgeBaseId,
+      metadata: { enqueuedCount },
+      requestId,
+    });
+
+    return { enqueuedCount };
+  }
+
+  private async enqueueDocument(doc: DocumentRecord, requestId: string): Promise<void> {
+    if (!this.deps.ingestionQueue) {
+      return;
+    }
+    await this.deps.ingestionQueue.enqueueDocument({
+      organizationId: doc.organizationId,
+      knowledgeBaseId: doc.knowledgeBaseId,
+      documentId: doc.id,
+      version: doc.version,
       requestId,
     });
   }
