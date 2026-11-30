@@ -1,11 +1,22 @@
 import type { AgentTone, HandoverRules } from "../models/agent.model.js";
 import type { AuditActorType } from "../models/audit-log.model.js";
+import type {
+  ConversationChannel,
+  ConversationFeedback,
+  ConversationStatus,
+} from "../models/conversation.model.js";
 import type { ChunkMetadata } from "../models/document-chunk.model.js";
 import type { DocumentLifecycleStatus, DocumentSourceType } from "../models/document.model.js";
 import type { KnowledgeBaseStatus } from "../models/knowledge-base.model.js";
 import type { MemberRole, MemberStatus } from "../models/organization-member.model.js";
+import type {
+  MessageAiMetadata,
+  MessageCitation,
+  MessageSenderType,
+} from "../models/message.model.js";
 import type { OrganizationPlan, OrganizationStatus } from "../models/organization.model.js";
 import type { ProjectStatus } from "../models/project.model.js";
+import type { UsageMetricType } from "../models/usage-record.model.js";
 import type { UserStatus } from "../models/user.model.js";
 
 export interface UserRecord {
@@ -132,6 +143,7 @@ export interface ProjectRepository {
     allowedOrigins: string[];
   }): Promise<ProjectRecord>;
   findByIdInOrg(organizationId: string, projectId: string): Promise<ProjectRecord | null>;
+  findByPublicId(publicId: string): Promise<ProjectRecord | null>;
   findBySlugInOrg(organizationId: string, slug: string): Promise<ProjectRecord | null>;
   listByOrg(organizationId: string): Promise<ProjectRecord[]>;
   updateByIdInOrg(
@@ -433,4 +445,112 @@ export interface ToolDefinitionRepository {
     projectId: string,
     name: string,
   ): Promise<ToolDefinitionRecord | null>;
+}
+
+export interface ConversationRecord {
+  id: string;
+  organizationId: string;
+  projectId: string;
+  endUserId?: string;
+  channel: ConversationChannel;
+  status: ConversationStatus;
+  handoverReason?: string;
+  assignedUserId?: string;
+  feedback?: ConversationFeedback;
+  lastMessageAt: Date;
+  endedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MessageRecord {
+  id: string;
+  organizationId: string;
+  projectId: string;
+  conversationId: string;
+  senderType: MessageSenderType;
+  senderId?: string;
+  content: string;
+  citations: MessageCitation[];
+  aiMetadata?: MessageAiMetadata;
+  idempotencyKey?: string;
+  replyToMessageId?: string;
+  createdAt: Date;
+}
+
+export interface UsageRecordInput {
+  organizationId: string;
+  projectId: string;
+  metricType: UsageMetricType;
+  quantity: number;
+  idempotencyKey: string;
+}
+
+export interface ConversationRepository {
+  create(input: {
+    organizationId: string;
+    projectId: string;
+    endUserId?: string;
+    channel: ConversationChannel;
+  }): Promise<ConversationRecord>;
+  findByIdInProject(
+    organizationId: string,
+    projectId: string,
+    conversationId: string,
+  ): Promise<ConversationRecord | null>;
+  listByOrg(
+    organizationId: string,
+    filter?: { projectId?: string; status?: ConversationStatus; limit?: number },
+  ): Promise<ConversationRecord[]>;
+  updateByIdInProject(
+    organizationId: string,
+    projectId: string,
+    conversationId: string,
+    input: {
+      status?: ConversationStatus;
+      handoverReason?: string;
+      assignedUserId?: string;
+      feedback?: ConversationFeedback;
+      lastMessageAt?: Date;
+      endedAt?: Date;
+    },
+  ): Promise<ConversationRecord | null>;
+}
+
+export interface MessageRepository {
+  create(input: {
+    organizationId: string;
+    projectId: string;
+    conversationId: string;
+    senderType: MessageSenderType;
+    senderId?: string;
+    content: string;
+    citations?: MessageCitation[];
+    aiMetadata?: MessageAiMetadata;
+    idempotencyKey?: string;
+    replyToMessageId?: string;
+  }): Promise<MessageRecord>;
+  listByConversationInProject(
+    organizationId: string,
+    projectId: string,
+    conversationId: string,
+    limit?: number,
+  ): Promise<MessageRecord[]>;
+  findByIdempotencyKey(
+    organizationId: string,
+    projectId: string,
+    conversationId: string,
+    idempotencyKey: string,
+  ): Promise<MessageRecord | null>;
+  findReplyToMessage(
+    organizationId: string,
+    projectId: string,
+    conversationId: string,
+    replyToMessageId: string,
+  ): Promise<MessageRecord | null>;
+}
+
+export interface UsageRecordRepository {
+  recordIdempotent(input: UsageRecordInput): Promise<void>;
+  listByOrg(organizationId: string, limit?: number): Promise<UsageRecordInput[]>;
 }
