@@ -1,8 +1,17 @@
+import type { Logger } from "pino";
+import { createLogger } from "./infrastructure/logger/logger.js";
 import {
   LocalPrivateObjectStorage,
   type ObjectStorageAdapter,
 } from "./infrastructure/storage/object-storage.js";
 import { createRequireAuthMiddleware, createRequireTenantMiddleware } from "./middleware/auth.js";
+import { createAgentRouter } from "./modules/agents/agent.routes.js";
+import { AgentService } from "./modules/agents/agent.service.js";
+import { EscalationPolicyService } from "./modules/agents/escalation.service.js";
+import {
+  GovernedToolRegistry,
+  registerDefaultPlatformTools,
+} from "./modules/agents/tool-registry.js";
 import { AuthService } from "./modules/auth/auth.service.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
 import { createDocumentRouter } from "./modules/knowledge-bases/document.routes.js";
@@ -13,7 +22,10 @@ import { OrganizationService } from "./modules/organizations/organization.servic
 import { createOrganizationRouter } from "./modules/organizations/organization.routes.js";
 import { ProjectService } from "./modules/projects/project.service.js";
 import { createProjectRouter } from "./modules/projects/project.routes.js";
+import { RagService } from "./modules/rag/rag.service.js";
+import type { AiProvider } from "./providers/ai.provider.js";
 import {
+  MongooseAgentRepository,
   MongooseApiKeyRepository,
   MongooseAuditLogRepository,
   MongooseDocumentRepository,
@@ -21,10 +33,17 @@ import {
   MongooseOrganizationRepository,
   MongooseProjectKnowledgeBaseRepository,
   MongooseProjectRepository,
+  MongoosePromptVersionRepository,
   MongooseSessionRepository,
+  MongooseToolDefinitionRepository,
   MongooseUserRepository,
 } from "./repositories/mongoose.repositories.js";
+import {
+  MongooseVectorSearchRepository,
+  type VectorSearchRepository,
+} from "./repositories/vector-search.repository.js";
 import type {
+  AgentRepository,
   ApiKeyRepository,
   AuditLogRepository,
   DocumentRepository,
@@ -32,7 +51,9 @@ import type {
   OrganizationRepository,
   ProjectKnowledgeBaseRepository,
   ProjectRepository,
+  PromptVersionRepository,
   SessionRepository,
+  ToolDefinitionRepository,
   UserRepository,
 } from "./repositories/types.js";
 
@@ -46,6 +67,9 @@ export interface CoreRepositories {
   knowledgeBases: KnowledgeBaseRepository;
   projectKnowledgeBases: ProjectKnowledgeBaseRepository;
   documents: DocumentRepository;
+  agents: AgentRepository;
+  promptVersions: PromptVersionRepository;
+  toolDefinitions: ToolDefinitionRepository;
 }
 
 export function createMongooseRepositories(): CoreRepositories {
@@ -59,6 +83,9 @@ export function createMongooseRepositories(): CoreRepositories {
     knowledgeBases: new MongooseKnowledgeBaseRepository(),
     projectKnowledgeBases: new MongooseProjectKnowledgeBaseRepository(),
     documents: new MongooseDocumentRepository(),
+    agents: new MongooseAgentRepository(),
+    promptVersions: new MongoosePromptVersionRepository(),
+    toolDefinitions: new MongooseToolDefinitionRepository(),
   };
 }
 
@@ -68,6 +95,9 @@ export function createV1Modules(params: {
   isProduction: boolean;
   storage?: ObjectStorageAdapter;
   ingestionQueue?: IngestionQueueAdapter;
+  aiProvider?: AiProvider;
+  vectorSearch?: VectorSearchRepository;
+  logger?: Logger;
 }) {
   const { repositories } = params;
 
@@ -102,6 +132,35 @@ export function createV1Modules(params: {
     storage,
     auditLogs: repositories.auditLogs,
     ingestionQueue: params.ingestionQueue,
+  });
+
+  const logger = params.logger ?? createLogger("info");
+  const ragService = params.aiProvider
+    ? new RagService({
+        projects: repositories.projects,
+        knowledgeBases: repositories.knowledgeBases,
+        projectKnowledgeBases: repositories.projectKnowledgeBases,
+        vectorSearch: params.vectorSearch ?? new MongooseVectorSearchRepository(),
+        aiProvider: params.aiProvider,
+        logger,
+      })
+    : undefined;
+
+  const toolRegistry = new GovernedToolRegistry({
+    toolDefinitions: repositories.toolDefinitions,
+    auditLogs: repositories.auditLogs,
+  });
+  registerDefaultPlatformTools(toolRegistry);
+
+  const agentService = new AgentService({
+    projects: repositories.projects,
+    agents: repositories.agents,
+    promptVersions: repositories.promptVersions,
+    toolDefinitions: repositories.toolDefinitions,
+    auditLogs: repositories.auditLogs,
+    ragService,
+    toolRegistry,
+    escalationPolicy: new EscalationPolicyService(),
   });
 
   const requireAuth = createRequireAuthMiddleware({
@@ -152,11 +211,16 @@ export function createV1Modules(params: {
     },
   });
 
+  const agentRouter = createAgentRouter({ agentService });
+
   return {
     authService,
     organizationService,
     projectService,
     knowledgeBaseService,
+    agentService,
+    toolRegistry,
+    ragService,
     authRouter: createAuthRouter({
       authService,
       requireAuth,
@@ -170,6 +234,7 @@ export function createV1Modules(params: {
     projectRouter: createProjectRouter({
       projectService,
       knowledgeBaseService,
+      agentRouter,
       requireAuth,
       requireTenant,
     }),
