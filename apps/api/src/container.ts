@@ -16,6 +16,11 @@ import {
 } from "./modules/agents/tool-registry.js";
 import { AuthService } from "./modules/auth/auth.service.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
+import { createIntegrationRouter } from "./modules/integrations/integration.routes.js";
+import {
+  ExternalIntegrationService,
+  registerExternalIntegrationTool,
+} from "./modules/integrations/integration.service.js";
 import { createDocumentRouter } from "./modules/knowledge-bases/document.routes.js";
 import { createKnowledgeBaseRouter } from "./modules/knowledge-bases/knowledge-base.routes.js";
 import { KnowledgeBaseService } from "./modules/knowledge-bases/knowledge-base.service.js";
@@ -29,13 +34,18 @@ import { createRuntimeRouter } from "./modules/runtime/runtime.routes.js";
 import { RuntimeService } from "./modules/runtime/runtime.service.js";
 import { createSupportRouters } from "./modules/support/support.routes.js";
 import { SupportService } from "./modules/support/support.service.js";
+import type { WebhookQueueAdapter } from "./modules/webhooks/webhook.queue.js";
+import { createWebhookRouter } from "./modules/webhooks/webhook.routes.js";
+import { WebhookService } from "./modules/webhooks/webhook.service.js";
 import type { AiProvider } from "./providers/ai.provider.js";
+import type { DnsLookupFn } from "./security/ssrf-guard.js";
 import {
   MongooseAgentRepository,
   MongooseApiKeyRepository,
   MongooseAuditLogRepository,
   MongooseConversationRepository,
   MongooseDocumentRepository,
+  MongooseExternalIntegrationRepository,
   MongooseKnowledgeBaseRepository,
   MongooseMessageRepository,
   MongooseOrganizationRepository,
@@ -47,6 +57,8 @@ import {
   MongooseToolDefinitionRepository,
   MongooseUsageRecordRepository,
   MongooseUserRepository,
+  MongooseWebhookDeliveryRepository,
+  MongooseWebhookRepository,
 } from "./repositories/mongoose.repositories.js";
 import {
   MongooseVectorSearchRepository,
@@ -58,6 +70,7 @@ import type {
   AuditLogRepository,
   ConversationRepository,
   DocumentRepository,
+  ExternalIntegrationRepository,
   KnowledgeBaseRepository,
   MessageRepository,
   OrganizationRepository,
@@ -69,6 +82,8 @@ import type {
   ToolDefinitionRepository,
   UsageRecordRepository,
   UserRepository,
+  WebhookDeliveryRepository,
+  WebhookRepository,
 } from "./repositories/types.js";
 
 export interface CoreRepositories {
@@ -88,6 +103,9 @@ export interface CoreRepositories {
   messages: MessageRepository;
   usageRecords: UsageRecordRepository;
   tickets: TicketRepository;
+  webhooks: WebhookRepository;
+  webhookDeliveries: WebhookDeliveryRepository;
+  externalIntegrations: ExternalIntegrationRepository;
 }
 
 export function createMongooseRepositories(): CoreRepositories {
@@ -108,6 +126,9 @@ export function createMongooseRepositories(): CoreRepositories {
     messages: new MongooseMessageRepository(),
     usageRecords: new MongooseUsageRecordRepository(),
     tickets: new MongooseTicketRepository(),
+    webhooks: new MongooseWebhookRepository(),
+    webhookDeliveries: new MongooseWebhookDeliveryRepository(),
+    externalIntegrations: new MongooseExternalIntegrationRepository(),
   };
 }
 
@@ -117,6 +138,12 @@ export function createV1Modules(params: {
   isProduction: boolean;
   storage?: ObjectStorageAdapter;
   ingestionQueue?: IngestionQueueAdapter;
+  webhookQueue?: WebhookQueueAdapter;
+  webhookFetch?: typeof fetch;
+  webhookDnsLookup?: DnsLookupFn;
+  webhookMaxDeliveryAttempts?: number;
+  integrationFetch?: typeof fetch;
+  integrationDnsLookup?: DnsLookupFn;
   aiProvider?: AiProvider;
   vectorSearch?: VectorSearchRepository;
   logger?: Logger;
@@ -158,6 +185,28 @@ export function createV1Modules(params: {
   });
 
   const logger = params.logger ?? createLogger("info");
+  const webhookService = new WebhookService({
+    projects: repositories.projects,
+    webhooks: repositories.webhooks,
+    webhookDeliveries: repositories.webhookDeliveries,
+    auditLogs: repositories.auditLogs,
+    sessionSecret: params.sessionSecret,
+    webhookQueue: params.webhookQueue,
+    logger,
+    dnsLookup: params.webhookDnsLookup,
+    fetchImpl: params.webhookFetch,
+    maxDeliveryAttempts: params.webhookMaxDeliveryAttempts,
+  });
+
+  const integrationService = new ExternalIntegrationService({
+    projects: repositories.projects,
+    externalIntegrations: repositories.externalIntegrations,
+    auditLogs: repositories.auditLogs,
+    sessionSecret: params.sessionSecret,
+    dnsLookup: params.integrationDnsLookup,
+    fetchImpl: params.integrationFetch,
+  });
+
   const ragService = params.aiProvider
     ? new RagService({
         projects: repositories.projects,
@@ -174,6 +223,7 @@ export function createV1Modules(params: {
     auditLogs: repositories.auditLogs,
   });
   registerDefaultPlatformTools(toolRegistry);
+  registerExternalIntegrationTool(toolRegistry, integrationService);
 
   const escalationPolicy = new EscalationPolicyService();
 
@@ -202,6 +252,8 @@ export function createV1Modules(params: {
     ragService,
     escalationPolicy,
     sessionSecret: params.sessionSecret,
+    webhookDispatcher: webhookService,
+    logger,
   });
 
   const requireRuntimeAuth = createRequireRuntimeAuthMiddleware({
@@ -259,6 +311,8 @@ export function createV1Modules(params: {
   });
 
   const agentRouter = createAgentRouter({ agentService });
+  const webhookRouter = createWebhookRouter({ webhookService });
+  const integrationRouter = createIntegrationRouter({ integrationService });
 
   const supportService = new SupportService({
     conversations: repositories.conversations,
@@ -267,6 +321,8 @@ export function createV1Modules(params: {
     organizations: repositories.organizations,
     auditLogs: repositories.auditLogs,
     realtime: params.realtime ?? noopRealtimeEmitter,
+    webhookDispatcher: webhookService,
+    logger,
   });
 
   const supportRouters = createSupportRouters({
@@ -283,6 +339,8 @@ export function createV1Modules(params: {
     agentService,
     runtimeService,
     supportService,
+    webhookService,
+    integrationService,
     toolRegistry,
     ragService,
     authRouter: createAuthRouter({
@@ -299,9 +357,13 @@ export function createV1Modules(params: {
       projectService,
       knowledgeBaseService,
       agentRouter,
+      webhookRouter,
+      integrationRouter,
       requireAuth,
       requireTenant,
     }),
+    webhookRouter,
+    integrationRouter,
     knowledgeBaseRouter: createKnowledgeBaseRouter({
       knowledgeBaseService,
       requireAuth,
