@@ -105,6 +105,11 @@ export interface AuditLogInput {
   requestId: string;
 }
 
+export interface AuditLogRecord extends AuditLogInput {
+  id: string;
+  createdAt: Date;
+}
+
 export interface UserRepository {
   findByEmail(email: string): Promise<UserRecord | null>;
   findById(id: string): Promise<UserRecord | null>;
@@ -189,6 +194,17 @@ export interface ApiKeyRepository {
 
 export interface AuditLogRepository {
   record(input: AuditLogInput): Promise<void>;
+  listByOrg(
+    organizationId: string,
+    filter?: {
+      projectId?: string;
+      action?: string;
+      resourceType?: string;
+      offset?: number;
+      limit?: number;
+    },
+  ): Promise<AuditLogRecord[]>;
+  deleteOlderThan(organizationId: string, cutoffDate: Date): Promise<number>;
 }
 
 export interface KnowledgeBaseRecord {
@@ -295,6 +311,7 @@ export interface DocumentRepository {
     organizationId: string,
     knowledgeBaseId: string,
   ): Promise<DocumentRecord[]>;
+  listByOrg(organizationId: string): Promise<DocumentRecord[]>;
   findByIdInOrg(organizationId: string, documentId: string): Promise<DocumentRecord | null>;
   updateByIdInOrg(
     organizationId: string,
@@ -562,6 +579,10 @@ export interface MessageRepository {
 export interface UsageRecordRepository {
   recordIdempotent(input: UsageRecordInput): Promise<void>;
   listByOrg(organizationId: string, limit?: number): Promise<UsageRecordInput[]>;
+  aggregateByOrg(
+    organizationId: string,
+    filter?: { since?: Date; projectId?: string },
+  ): Promise<Record<UsageMetricType, number>>;
 }
 
 export interface TicketRecord {
