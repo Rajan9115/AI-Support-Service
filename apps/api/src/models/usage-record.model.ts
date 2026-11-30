@@ -9,7 +9,7 @@ export type UsageMetricType =
 
 export interface UsageRecordDocument extends Document<Types.ObjectId> {
   organizationId: Types.ObjectId;
-  projectId: Types.ObjectId;
+  projectId?: Types.ObjectId;
   metricType: UsageMetricType;
   quantity: number;
   idempotencyKey: string;
@@ -19,7 +19,7 @@ export interface UsageRecordDocument extends Document<Types.ObjectId> {
 const usageRecordSchema = new Schema<UsageRecordDocument>(
   {
     organizationId: { type: Schema.Types.ObjectId, ref: "Organization", required: true },
-    projectId: { type: Schema.Types.ObjectId, ref: "Project", required: true },
+    projectId: { type: Schema.Types.ObjectId, ref: "Project", required: false },
     metricType: {
       type: String,
       enum: [
