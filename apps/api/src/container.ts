@@ -5,6 +5,7 @@ import {
   type ObjectStorageAdapter,
 } from "./infrastructure/storage/object-storage.js";
 import { createRequireAuthMiddleware, createRequireTenantMiddleware } from "./middleware/auth.js";
+import { createRequireRuntimeAuthMiddleware } from "./middleware/runtime-auth.js";
 import { createAgentRouter } from "./modules/agents/agent.routes.js";
 import { AgentService } from "./modules/agents/agent.service.js";
 import { EscalationPolicyService } from "./modules/agents/escalation.service.js";
@@ -23,19 +24,24 @@ import { createOrganizationRouter } from "./modules/organizations/organization.r
 import { ProjectService } from "./modules/projects/project.service.js";
 import { createProjectRouter } from "./modules/projects/project.routes.js";
 import { RagService } from "./modules/rag/rag.service.js";
+import { createRuntimeRouter } from "./modules/runtime/runtime.routes.js";
+import { RuntimeService } from "./modules/runtime/runtime.service.js";
 import type { AiProvider } from "./providers/ai.provider.js";
 import {
   MongooseAgentRepository,
   MongooseApiKeyRepository,
   MongooseAuditLogRepository,
+  MongooseConversationRepository,
   MongooseDocumentRepository,
   MongooseKnowledgeBaseRepository,
+  MongooseMessageRepository,
   MongooseOrganizationRepository,
   MongooseProjectKnowledgeBaseRepository,
   MongooseProjectRepository,
   MongoosePromptVersionRepository,
   MongooseSessionRepository,
   MongooseToolDefinitionRepository,
+  MongooseUsageRecordRepository,
   MongooseUserRepository,
 } from "./repositories/mongoose.repositories.js";
 import {
@@ -46,14 +52,17 @@ import type {
   AgentRepository,
   ApiKeyRepository,
   AuditLogRepository,
+  ConversationRepository,
   DocumentRepository,
   KnowledgeBaseRepository,
+  MessageRepository,
   OrganizationRepository,
   ProjectKnowledgeBaseRepository,
   ProjectRepository,
   PromptVersionRepository,
   SessionRepository,
   ToolDefinitionRepository,
+  UsageRecordRepository,
   UserRepository,
 } from "./repositories/types.js";
 
@@ -70,6 +79,9 @@ export interface CoreRepositories {
   agents: AgentRepository;
   promptVersions: PromptVersionRepository;
   toolDefinitions: ToolDefinitionRepository;
+  conversations: ConversationRepository;
+  messages: MessageRepository;
+  usageRecords: UsageRecordRepository;
 }
 
 export function createMongooseRepositories(): CoreRepositories {
@@ -86,6 +98,9 @@ export function createMongooseRepositories(): CoreRepositories {
     agents: new MongooseAgentRepository(),
     promptVersions: new MongoosePromptVersionRepository(),
     toolDefinitions: new MongooseToolDefinitionRepository(),
+    conversations: new MongooseConversationRepository(),
+    messages: new MongooseMessageRepository(),
+    usageRecords: new MongooseUsageRecordRepository(),
   };
 }
 
@@ -152,6 +167,8 @@ export function createV1Modules(params: {
   });
   registerDefaultPlatformTools(toolRegistry);
 
+  const escalationPolicy = new EscalationPolicyService();
+
   const agentService = new AgentService({
     projects: repositories.projects,
     agents: repositories.agents,
@@ -160,7 +177,29 @@ export function createV1Modules(params: {
     auditLogs: repositories.auditLogs,
     ragService,
     toolRegistry,
-    escalationPolicy: new EscalationPolicyService(),
+    escalationPolicy,
+  });
+
+  const runtimeService = new RuntimeService({
+    projects: repositories.projects,
+    agents: repositories.agents,
+    promptVersions: repositories.promptVersions,
+    knowledgeBases: repositories.knowledgeBases,
+    projectKnowledgeBases: repositories.projectKnowledgeBases,
+    conversations: repositories.conversations,
+    messages: repositories.messages,
+    usageRecords: repositories.usageRecords,
+    vectorSearch: params.vectorSearch,
+    aiProvider: params.aiProvider,
+    ragService,
+    escalationPolicy,
+    sessionSecret: params.sessionSecret,
+  });
+
+  const requireRuntimeAuth = createRequireRuntimeAuthMiddleware({
+    sessionSecret: params.sessionSecret,
+    projectService,
+    projects: repositories.projects,
   });
 
   const requireAuth = createRequireAuthMiddleware({
@@ -219,6 +258,7 @@ export function createV1Modules(params: {
     projectService,
     knowledgeBaseService,
     agentService,
+    runtimeService,
     toolRegistry,
     ragService,
     authRouter: createAuthRouter({
@@ -247,6 +287,10 @@ export function createV1Modules(params: {
       knowledgeBaseService,
       requireAuth,
       requireTenant,
+    }),
+    runtimeRouter: createRuntimeRouter({
+      runtimeService,
+      requireRuntimeAuth,
     }),
   };
 }
