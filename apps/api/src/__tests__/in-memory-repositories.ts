@@ -4,15 +4,18 @@ import type {
   AgentRecord,
   ApiKeyRecord,
   AuditLogInput,
+  ConversationRecord,
   DocumentRecord,
   KnowledgeBaseRecord,
   MemberRecord,
+  MessageRecord,
   OrganizationRecord,
   ProjectKnowledgeBaseRecord,
   ProjectRecord,
   PromptVersionRecord,
   SessionRecord,
   ToolDefinitionRecord,
+  UsageRecordInput,
   UserRecord,
 } from "../repositories/types.js";
 
@@ -31,6 +34,9 @@ export function createInMemoryRepositories(): CoreRepositories & {
   const agents: AgentRecord[] = [];
   const promptVersions: PromptVersionRecord[] = [];
   const toolDefinitions: ToolDefinitionRecord[] = [];
+  const conversations: ConversationRecord[] = [];
+  const messages: MessageRecord[] = [];
+  const usageRecords: UsageRecordInput[] = [];
   const auditLogsList: AuditLogInput[] = [];
 
   return {
@@ -176,6 +182,9 @@ export function createInMemoryRepositories(): CoreRepositories & {
         return (
           projects.find((p) => p.id === projectId && p.organizationId === organizationId) ?? null
         );
+      },
+      async findByPublicId(publicId) {
+        return projects.find((p) => p.publicId === publicId) ?? null;
       },
       async findBySlugInOrg(organizationId, slug) {
         return (
@@ -551,6 +560,129 @@ export function createInMemoryRepositories(): CoreRepositories & {
               t.organizationId === organizationId && t.projectId === projectId && t.name === name,
           ) ?? null
         );
+      },
+    },
+    conversations: {
+      async create(input) {
+        const now = new Date();
+        const record: ConversationRecord = {
+          id: randomUUID(),
+          organizationId: input.organizationId,
+          projectId: input.projectId,
+          endUserId: input.endUserId,
+          channel: input.channel,
+          status: "ai_active",
+          lastMessageAt: now,
+          createdAt: now,
+          updatedAt: now,
+        };
+        conversations.push(record);
+        return record;
+      },
+      async findByIdInProject(organizationId, projectId, conversationId) {
+        return (
+          conversations.find(
+            (c) =>
+              c.id === conversationId &&
+              c.organizationId === organizationId &&
+              c.projectId === projectId,
+          ) ?? null
+        );
+      },
+      async listByOrg(organizationId, filter = {}) {
+        return conversations
+          .filter((c) => {
+            if (c.organizationId !== organizationId) return false;
+            if (filter.projectId && c.projectId !== filter.projectId) return false;
+            if (filter.status && c.status !== filter.status) return false;
+            return true;
+          })
+          .slice(0, filter.limit ?? 50);
+      },
+      async updateByIdInProject(organizationId, projectId, conversationId, input) {
+        const found = conversations.find(
+          (c) =>
+            c.id === conversationId &&
+            c.organizationId === organizationId &&
+            c.projectId === projectId,
+        );
+        if (!found) return null;
+        if (input.status !== undefined) found.status = input.status;
+        if (input.handoverReason !== undefined) found.handoverReason = input.handoverReason;
+        if (input.assignedUserId !== undefined) found.assignedUserId = input.assignedUserId;
+        if (input.feedback !== undefined) found.feedback = input.feedback;
+        if (input.lastMessageAt !== undefined) found.lastMessageAt = input.lastMessageAt;
+        if (input.endedAt !== undefined) found.endedAt = input.endedAt;
+        found.updatedAt = new Date();
+        return found;
+      },
+    },
+    messages: {
+      async create(input) {
+        const record: MessageRecord = {
+          id: randomUUID(),
+          organizationId: input.organizationId,
+          projectId: input.projectId,
+          conversationId: input.conversationId,
+          senderType: input.senderType,
+          senderId: input.senderId,
+          content: input.content,
+          citations: input.citations ?? [],
+          aiMetadata: input.aiMetadata,
+          idempotencyKey: input.idempotencyKey,
+          replyToMessageId: input.replyToMessageId,
+          createdAt: new Date(),
+        };
+        messages.push(record);
+        return record;
+      },
+      async listByConversationInProject(organizationId, projectId, conversationId, limit = 100) {
+        return messages
+          .filter(
+            (m) =>
+              m.organizationId === organizationId &&
+              m.projectId === projectId &&
+              m.conversationId === conversationId,
+          )
+          .slice(0, limit);
+      },
+      async findByIdempotencyKey(organizationId, projectId, conversationId, idempotencyKey) {
+        return (
+          messages.find(
+            (m) =>
+              m.organizationId === organizationId &&
+              m.projectId === projectId &&
+              m.conversationId === conversationId &&
+              m.idempotencyKey === idempotencyKey,
+          ) ?? null
+        );
+      },
+      async findReplyToMessage(organizationId, projectId, conversationId, replyToMessageId) {
+        return (
+          messages.find(
+            (m) =>
+              m.organizationId === organizationId &&
+              m.projectId === projectId &&
+              m.conversationId === conversationId &&
+              m.replyToMessageId === replyToMessageId,
+          ) ?? null
+        );
+      },
+    },
+    usageRecords: {
+      async recordIdempotent(input) {
+        const exists = usageRecords.some(
+          (u) =>
+            u.organizationId === input.organizationId &&
+            u.metricType === input.metricType &&
+            u.idempotencyKey === input.idempotencyKey,
+        );
+        if (!exists) {
+          usageRecords.push(input);
+        }
+      },
+      async listByOrg(organizationId, limit = 100) {
+        return usageRecords.filter((u) => u.organizationId === organizationId).slice(0, limit);
       },
     },
   };
