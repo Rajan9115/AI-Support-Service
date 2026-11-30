@@ -11,6 +11,7 @@ import {
   type IngestionJobPayload,
 } from "./modules/ingestion/ingestion.queue.js";
 import { DeterministicStubEmbeddingProvider } from "./providers/embedding.provider.js";
+import { GeminiAiProvider } from "./providers/gemini.provider.js";
 import {
   MongooseDocumentChunkRepository,
   MongooseDocumentRepository,
@@ -25,11 +26,23 @@ async function startWorker(): Promise<void> {
   await mongo.connect();
   await redis.connect();
 
+  if (env.NODE_ENV === "production" && !env.GEMINI_API_KEY) {
+    throw new Error("GEMINI_API_KEY is required in production for ingestion embeddings.");
+  }
+
+  const embeddings = env.GEMINI_API_KEY
+    ? new GeminiAiProvider({
+        apiKey: env.GEMINI_API_KEY,
+        defaultModel: env.GEMINI_MODEL,
+        embeddingModel: env.GEMINI_EMBEDDING_MODEL,
+      })
+    : new DeterministicStubEmbeddingProvider();
+
   const processor = new IngestionProcessor({
     documents: new MongooseDocumentRepository(),
     chunks: new MongooseDocumentChunkRepository(),
     storage: new LocalPrivateObjectStorage(".storage/private", env.SESSION_SECRET),
-    embeddings: new DeterministicStubEmbeddingProvider(),
+    embeddings,
     logger,
   });
 
