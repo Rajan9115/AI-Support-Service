@@ -48,6 +48,7 @@ const projectKbParamsSchema = z.object({
 export function createProjectRouter(params: {
   projectService: ProjectService;
   knowledgeBaseService: KnowledgeBaseService;
+  agentRouter?: Router;
   requireAuth: ReturnType<typeof createRequireAuthMiddleware>;
   requireTenant: ReturnType<typeof createRequireTenantMiddleware>;
 }): Router {
@@ -206,6 +207,10 @@ export function createProjectRouter(params: {
       sendSuccess(res, { unmapped: true });
     },
   );
+
+  if (params.agentRouter) {
+    router.use("/:projectId/agent", params.agentRouter);
+  }
 
   return router;
 }
