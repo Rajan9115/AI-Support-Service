@@ -6,6 +6,7 @@ import { createMongoLifecycle } from "./infrastructure/database/mongo.js";
 import { createLogger } from "./infrastructure/logger/logger.js";
 import { createRedisLifecycle } from "./infrastructure/redis/redis.js";
 import { BullMqIngestionQueue } from "./modules/ingestion/ingestion.queue.js";
+import { GeminiAiProvider } from "./providers/gemini.provider.js";
 
 async function startServer(): Promise<void> {
   const env = loadApiEnv();
@@ -17,12 +18,21 @@ async function startServer(): Promise<void> {
   await redis.connect();
 
   const ingestionQueue = new BullMqIngestionQueue(redis.client);
+  const aiProvider = env.GEMINI_API_KEY
+    ? new GeminiAiProvider({
+        apiKey: env.GEMINI_API_KEY,
+        defaultModel: env.GEMINI_MODEL,
+        embeddingModel: env.GEMINI_EMBEDDING_MODEL,
+      })
+    : undefined;
 
   const v1 = createV1Modules({
     repositories: createMongooseRepositories(),
     sessionSecret: env.SESSION_SECRET,
     isProduction: env.NODE_ENV === "production",
     ingestionQueue,
+    aiProvider,
+    logger,
   });
 
   const app = createApp({
