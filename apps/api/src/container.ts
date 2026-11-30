@@ -1,6 +1,8 @@
 import type { Logger } from "pino";
 import { createLogger } from "./infrastructure/logger/logger.js";
+import { MetricsRegistry } from "./infrastructure/metrics/metrics.js";
 import { noopRealtimeEmitter, type RealtimeEmitter } from "./infrastructure/realtime/socket.js";
+import type { OrganizationPlan } from "./models/organization.model.js";
 import {
   LocalPrivateObjectStorage,
   type ObjectStorageAdapter,
@@ -14,6 +16,9 @@ import {
   GovernedToolRegistry,
   registerDefaultPlatformTools,
 } from "./modules/agents/tool-registry.js";
+import { createAnalyticsRouter } from "./modules/analytics/analytics.routes.js";
+import { AnalyticsService } from "./modules/analytics/analytics.service.js";
+import { QuotaService, type PlanQuotas } from "./modules/analytics/quota.service.js";
 import { AuthService } from "./modules/auth/auth.service.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
 import { createIntegrationRouter } from "./modules/integrations/integration.routes.js";
@@ -148,8 +153,19 @@ export function createV1Modules(params: {
   vectorSearch?: VectorSearchRepository;
   logger?: Logger;
   realtime?: RealtimeEmitter;
+  metrics?: MetricsRegistry;
+  planQuotasOverride?: Partial<Record<OrganizationPlan, Partial<PlanQuotas>>>;
 }) {
   const { repositories } = params;
+  const metrics = params.metrics ?? new MetricsRegistry();
+
+  const quotaService = new QuotaService({
+    organizations: repositories.organizations,
+    projects: repositories.projects,
+    usageRecords: repositories.usageRecords,
+    metrics,
+    planQuotasOverride: params.planQuotasOverride,
+  });
 
   const authService = new AuthService({
     users: repositories.users,
@@ -169,6 +185,7 @@ export function createV1Modules(params: {
     projects: repositories.projects,
     apiKeys: repositories.apiKeys,
     auditLogs: repositories.auditLogs,
+    quotaService,
   });
 
   const storage =
@@ -196,6 +213,7 @@ export function createV1Modules(params: {
     dnsLookup: params.webhookDnsLookup,
     fetchImpl: params.webhookFetch,
     maxDeliveryAttempts: params.webhookMaxDeliveryAttempts,
+    metrics,
   });
 
   const integrationService = new ExternalIntegrationService({
@@ -221,6 +239,8 @@ export function createV1Modules(params: {
   const toolRegistry = new GovernedToolRegistry({
     toolDefinitions: repositories.toolDefinitions,
     auditLogs: repositories.auditLogs,
+    usageRecords: repositories.usageRecords,
+    quotaService,
   });
   registerDefaultPlatformTools(toolRegistry);
   registerExternalIntegrationTool(toolRegistry, integrationService);
@@ -253,6 +273,8 @@ export function createV1Modules(params: {
     escalationPolicy,
     sessionSecret: params.sessionSecret,
     webhookDispatcher: webhookService,
+    quotaService,
+    metrics,
     logger,
   });
 
@@ -331,6 +353,24 @@ export function createV1Modules(params: {
     requireTenant,
   });
 
+  const analyticsService = new AnalyticsService({
+    projects: repositories.projects,
+    projectKnowledgeBases: repositories.projectKnowledgeBases,
+    documents: repositories.documents,
+    conversations: repositories.conversations,
+    tickets: repositories.tickets,
+    usageRecords: repositories.usageRecords,
+    auditLogs: repositories.auditLogs,
+    quotaService,
+    metrics,
+  });
+
+  const analyticsRouter = createAnalyticsRouter({
+    analyticsService,
+    requireAuth,
+    requireTenant,
+  });
+
   return {
     authService,
     organizationService,
@@ -341,6 +381,9 @@ export function createV1Modules(params: {
     supportService,
     webhookService,
     integrationService,
+    quotaService,
+    analyticsService,
+    metrics,
     toolRegistry,
     ragService,
     authRouter: createAuthRouter({
@@ -380,5 +423,6 @@ export function createV1Modules(params: {
     }),
     conversationsRouter: supportRouters.conversationsRouter,
     ticketsRouter: supportRouters.ticketsRouter,
+    analyticsRouter,
   };
 }
