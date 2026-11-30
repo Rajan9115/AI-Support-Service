@@ -10,6 +10,7 @@ export function createRequestLoggerMiddleware(logger: Logger) {
       logger.info(
         {
           requestId: req.requestId,
+          traceId: req.traceId,
           method: req.method,
           path: req.originalUrl,
           statusCode: res.statusCode,
