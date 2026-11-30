@@ -1,3 +1,9 @@
+import type {
+  ExternalIntegrationAuthType,
+  ExternalIntegrationMethod,
+  WebhookDeliveryStatus,
+  WebhookEventType,
+} from "@resolveai/shared";
 import type { AgentTone, HandoverRules } from "../models/agent.model.js";
 import type { AuditActorType } from "../models/audit-log.model.js";
 import type {
@@ -153,6 +159,7 @@ export interface ProjectRepository {
     input: { name?: string; allowedOrigins?: string[]; status?: ProjectStatus },
   ): Promise<ProjectRecord | null>;
   deleteByIdInOrg(organizationId: string, projectId: string): Promise<boolean>;
+  isOriginAllowed?(origin: string): Promise<boolean>;
 }
 
 export interface ApiKeyRepository {
@@ -600,4 +607,199 @@ export interface TicketRepository {
       assignedUserId?: string;
     },
   ): Promise<TicketRecord | null>;
+}
+
+export interface WebhookRecord {
+  id: string;
+  organizationId: string;
+  projectId: string;
+  url: string;
+  description?: string;
+  events: WebhookEventType[];
+  secretPrefix: string;
+  secretHash: string;
+  encryptedSecret: string;
+  enabled: boolean;
+  createdByUserId: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface WebhookRepository {
+  create(input: {
+    organizationId: string;
+    projectId: string;
+    url: string;
+    description?: string;
+    events: WebhookEventType[];
+    secretPrefix: string;
+    secretHash: string;
+    encryptedSecret: string;
+    enabled?: boolean;
+    createdByUserId: string;
+  }): Promise<WebhookRecord>;
+  findByIdInProject(
+    organizationId: string,
+    projectId: string,
+    webhookId: string,
+  ): Promise<WebhookRecord | null>;
+  listByProjectInOrg(organizationId: string, projectId: string): Promise<WebhookRecord[]>;
+  listEnabledForEvent(
+    organizationId: string,
+    projectId: string,
+    eventType: WebhookEventType,
+  ): Promise<WebhookRecord[]>;
+  updateByIdInProject(
+    organizationId: string,
+    projectId: string,
+    webhookId: string,
+    input: {
+      url?: string;
+      description?: string;
+      events?: WebhookEventType[];
+      enabled?: boolean;
+      secretPrefix?: string;
+      secretHash?: string;
+      encryptedSecret?: string;
+    },
+  ): Promise<WebhookRecord | null>;
+  deleteByIdInProject(
+    organizationId: string,
+    projectId: string,
+    webhookId: string,
+  ): Promise<boolean>;
+}
+
+export interface WebhookDeliveryRecord {
+  id: string;
+  organizationId: string;
+  projectId: string;
+  webhookId: string;
+  eventId: string;
+  eventType: WebhookEventType;
+  payload: Record<string, unknown>;
+  status: WebhookDeliveryStatus;
+  attemptCount: number;
+  maxAttempts: number;
+  nextAttemptAt?: Date;
+  lastHttpStatus?: number;
+  lastError?: string;
+  responseSnippet?: string;
+  deliveredAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface WebhookDeliveryRepository {
+  createIdempotent(input: {
+    organizationId: string;
+    projectId: string;
+    webhookId: string;
+    eventId: string;
+    eventType: WebhookEventType;
+    payload: Record<string, unknown>;
+    maxAttempts?: number;
+  }): Promise<{ record: WebhookDeliveryRecord; created: boolean }>;
+  findByIdInOrg(organizationId: string, deliveryId: string): Promise<WebhookDeliveryRecord | null>;
+  listByWebhookInProject(
+    organizationId: string,
+    projectId: string,
+    webhookId: string,
+    limit?: number,
+  ): Promise<WebhookDeliveryRecord[]>;
+  updateDeliveryOutcome(
+    organizationId: string,
+    deliveryId: string,
+    input: {
+      status: WebhookDeliveryStatus;
+      attemptCount: number;
+      nextAttemptAt?: Date;
+      lastHttpStatus?: number;
+      lastError?: string;
+      responseSnippet?: string;
+      deliveredAt?: Date;
+    },
+  ): Promise<WebhookDeliveryRecord | null>;
+}
+
+export interface ExternalIntegrationRecord {
+  id: string;
+  organizationId: string;
+  projectId: string;
+  name: string;
+  description: string;
+  baseUrl: string;
+  allowedPaths: string[];
+  method: ExternalIntegrationMethod;
+  timeoutMs: number;
+  maxResponseBytes: number;
+  authType: ExternalIntegrationAuthType;
+  authHeaderName?: string;
+  encryptedSecret?: string;
+  secretHint?: string;
+  enabled: boolean;
+  requiresApproval: boolean;
+  createdByUserId: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ExternalIntegrationRepository {
+  create(input: {
+    organizationId: string;
+    projectId: string;
+    name: string;
+    description: string;
+    baseUrl: string;
+    allowedPaths: string[];
+    method: ExternalIntegrationMethod;
+    timeoutMs: number;
+    maxResponseBytes: number;
+    authType: ExternalIntegrationAuthType;
+    authHeaderName?: string;
+    encryptedSecret?: string;
+    secretHint?: string;
+    enabled?: boolean;
+    requiresApproval?: boolean;
+    createdByUserId: string;
+  }): Promise<ExternalIntegrationRecord>;
+  findByIdInProject(
+    organizationId: string,
+    projectId: string,
+    integrationId: string,
+  ): Promise<ExternalIntegrationRecord | null>;
+  findByNameInProject(
+    organizationId: string,
+    projectId: string,
+    name: string,
+  ): Promise<ExternalIntegrationRecord | null>;
+  listByProjectInOrg(
+    organizationId: string,
+    projectId: string,
+  ): Promise<ExternalIntegrationRecord[]>;
+  updateByIdInProject(
+    organizationId: string,
+    projectId: string,
+    integrationId: string,
+    input: {
+      name?: string;
+      description?: string;
+      baseUrl?: string;
+      allowedPaths?: string[];
+      method?: ExternalIntegrationMethod;
+      timeoutMs?: number;
+      maxResponseBytes?: number;
+      authType?: ExternalIntegrationAuthType;
+      authHeaderName?: string;
+      encryptedSecret?: string;
+      secretHint?: string;
+      enabled?: boolean;
+      requiresApproval?: boolean;
+    },
+  ): Promise<ExternalIntegrationRecord | null>;
+  deleteByIdInProject(
+    organizationId: string,
+    projectId: string,
+    integrationId: string,
+  ): Promise<boolean>;
 }
