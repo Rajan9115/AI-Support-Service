@@ -181,6 +181,66 @@ export interface ExternalIntegrationItem {
   requiresApproval: boolean;
 }
 
+export interface AnalyticsOverviewItem {
+  organizationId: string;
+  projectId?: string;
+  plan: "free" | "starter" | "pro" | "enterprise";
+  quotas: {
+    monthlyRuntimeMessages: number;
+    monthlyAiTokens: number;
+    monthlyToolExecutions: number;
+    maxProjects: number;
+    requestsPerMinute: number;
+  };
+  periodStart: string;
+  windowDays: number;
+  projectCount: number;
+  usage: {
+    currentPeriod: {
+      runtime_message: number;
+      ai_input_tokens: number;
+      ai_output_tokens: number;
+      ingestion_chunks: number;
+      tool_execution: number;
+    };
+  };
+  conversations: {
+    total: number;
+    byStatus: Record<string, number>;
+    feedback: { positive: number; negative: number };
+    resolutionRatePercent: number;
+  };
+  tickets: {
+    total: number;
+    byStatus: Record<string, number>;
+    byPriority: Record<string, number>;
+  };
+  ingestion: {
+    totalDocuments: number;
+    completedDocuments: number;
+    failedDocuments: number;
+    totalChunks: number;
+  };
+  runtimeMetrics?: {
+    httpRequestsTotal: number;
+    httpDurationAvgMs: number;
+    quotaRejectionsTotal: number;
+    aiProviderErrorsTotal: number;
+  };
+}
+
+export interface AuditLogItem {
+  id: string;
+  projectId?: string;
+  actorType: string;
+  actorId: string;
+  action: string;
+  resourceType: string;
+  resourceId: string;
+  requestId: string;
+  createdAt: string;
+}
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
 const ORG_STORAGE_KEY = "resolveai_selected_org_id";
 const PROJECT_STORAGE_KEY = "resolveai_selected_project_id";
