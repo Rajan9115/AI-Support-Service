@@ -1095,7 +1095,7 @@ export class MongooseUsageRecordRepository implements UsageRecordRepository {
       .limit(limit);
     return docs.map((d) => ({
       organizationId: d.organizationId.toString(),
-      projectId: d.projectId.toString(),
+      projectId: d.projectId?.toString(),
       metricType: d.metricType,
       quantity: d.quantity,
       idempotencyKey: d.idempotencyKey,
