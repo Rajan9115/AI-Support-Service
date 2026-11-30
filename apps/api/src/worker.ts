@@ -10,11 +10,20 @@ import {
   INGESTION_QUEUE_NAME,
   type IngestionJobPayload,
 } from "./modules/ingestion/ingestion.queue.js";
+import {
+  WEBHOOK_QUEUE_NAME,
+  type WebhookDeliveryJobPayload,
+} from "./modules/webhooks/webhook.queue.js";
+import { WebhookService } from "./modules/webhooks/webhook.service.js";
 import { DeterministicStubEmbeddingProvider } from "./providers/embedding.provider.js";
 import { GeminiAiProvider } from "./providers/gemini.provider.js";
 import {
+  MongooseAuditLogRepository,
   MongooseDocumentChunkRepository,
   MongooseDocumentRepository,
+  MongooseProjectRepository,
+  MongooseWebhookDeliveryRepository,
+  MongooseWebhookRepository,
 } from "./repositories/mongoose.repositories.js";
 
 async function startWorker(): Promise<void> {
@@ -78,12 +87,53 @@ async function startWorker(): Promise<void> {
 
   logger.info({ queue: INGESTION_QUEUE_NAME }, "ResolveAI ingestion worker started");
 
+  const webhookService = new WebhookService({
+    projects: new MongooseProjectRepository(),
+    webhooks: new MongooseWebhookRepository(),
+    webhookDeliveries: new MongooseWebhookDeliveryRepository(),
+    auditLogs: new MongooseAuditLogRepository(),
+    sessionSecret: env.SESSION_SECRET,
+    logger,
+  });
+
+  const webhookWorker = new Worker<WebhookDeliveryJobPayload>(
+    WEBHOOK_QUEUE_NAME,
+    async (job) => {
+      try {
+        await webhookService.processDeliveryJob(job.data, { throwOnRetryable: true });
+      } catch (err) {
+        if (err instanceof AppError && !err.retryable) {
+          throw new UnrecoverableError(err.message);
+        }
+        throw err;
+      }
+    },
+    {
+      connection: redis.client as never,
+      concurrency: 5,
+    },
+  );
+
+  webhookWorker.on("failed", (job, err) => {
+    logger.error(
+      {
+        jobId: job?.id,
+        deliveryId: job?.data?.deliveryId,
+        attemptsMade: job?.attemptsMade,
+        err,
+      },
+      "Webhook delivery worker job failed",
+    );
+  });
+
+  logger.info({ queue: WEBHOOK_QUEUE_NAME }, "ResolveAI webhook worker started");
+
   let shuttingDown = false;
   const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) return;
     shuttingDown = true;
-    logger.info({ signal }, "Shutting down ingestion worker");
-    await worker.close();
+    logger.info({ signal }, "Shutting down workers");
+    await Promise.allSettled([worker.close(), webhookWorker.close()]);
     await Promise.allSettled([mongo.disconnect(), redis.disconnect()]);
     process.exit(0);
   };
