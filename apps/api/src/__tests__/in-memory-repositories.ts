@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { CoreRepositories } from "../container.js";
+import type { UsageMetricType } from "../models/usage-record.model.js";
 import type {
   AgentRecord,
   ApiKeyRecord,
-  AuditLogInput,
+  AuditLogRecord,
   ConversationRecord,
   DocumentRecord,
   ExternalIntegrationRecord,
@@ -24,7 +25,7 @@ import type {
 } from "../repositories/types.js";
 
 export function createInMemoryRepositories(): CoreRepositories & {
-  auditLogsList: AuditLogInput[];
+  auditLogsList: AuditLogRecord[];
 } {
   const users: UserRecord[] = [];
   const sessions: SessionRecord[] = [];
@@ -40,12 +41,12 @@ export function createInMemoryRepositories(): CoreRepositories & {
   const toolDefinitions: ToolDefinitionRecord[] = [];
   const conversations: ConversationRecord[] = [];
   const messages: MessageRecord[] = [];
-  const usageRecords: UsageRecordInput[] = [];
+  const usageRecords: Array<UsageRecordInput & { createdAt: Date }> = [];
   const tickets: TicketRecord[] = [];
   const webhooks: WebhookRecord[] = [];
   const webhookDeliveries: WebhookDeliveryRecord[] = [];
   const externalIntegrations: ExternalIntegrationRecord[] = [];
-  const auditLogsList: AuditLogInput[] = [];
+  const auditLogsList: AuditLogRecord[] = [];
 
   return {
     auditLogsList,
@@ -278,7 +279,37 @@ export function createInMemoryRepositories(): CoreRepositories & {
     },
     auditLogs: {
       async record(input) {
-        auditLogsList.push(input);
+        auditLogsList.push({
+          ...input,
+          id: randomUUID(),
+          createdAt: new Date(),
+        });
+      },
+      async listByOrg(organizationId, filter = {}) {
+        const offset = filter.offset ?? 0;
+        const limit = filter.limit ?? 50;
+        return auditLogsList
+          .filter((a) => {
+            if (a.organizationId !== organizationId) return false;
+            if (filter.projectId && a.projectId !== filter.projectId) return false;
+            if (filter.action && a.action !== filter.action) return false;
+            if (filter.resourceType && a.resourceType !== filter.resourceType) return false;
+            return true;
+          })
+          .slice()
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+          .slice(offset, offset + limit);
+      },
+      async deleteOlderThan(organizationId, cutoffDate) {
+        let removed = 0;
+        for (let i = auditLogsList.length - 1; i >= 0; i--) {
+          const entry = auditLogsList[i]!;
+          if (entry.organizationId === organizationId && entry.createdAt < cutoffDate) {
+            auditLogsList.splice(i, 1);
+            removed += 1;
+          }
+        }
+        return removed;
       },
     },
     knowledgeBases: {
@@ -403,6 +434,11 @@ export function createInMemoryRepositories(): CoreRepositories & {
             d.organizationId === organizationId &&
             d.knowledgeBaseId === knowledgeBaseId &&
             d.status !== "deleted",
+        );
+      },
+      async listByOrg(organizationId) {
+        return documents.filter(
+          (d) => d.organizationId === organizationId && d.status !== "deleted",
         );
       },
       async findByIdInOrg(organizationId, documentId) {
@@ -698,11 +734,27 @@ export function createInMemoryRepositories(): CoreRepositories & {
             u.idempotencyKey === input.idempotencyKey,
         );
         if (!exists) {
-          usageRecords.push(input);
+          usageRecords.push({ ...input, createdAt: new Date() });
         }
       },
       async listByOrg(organizationId, limit = 100) {
         return usageRecords.filter((u) => u.organizationId === organizationId).slice(0, limit);
+      },
+      async aggregateByOrg(organizationId, filter = {}) {
+        const totals: Record<UsageMetricType, number> = {
+          runtime_message: 0,
+          ai_input_tokens: 0,
+          ai_output_tokens: 0,
+          ingestion_chunks: 0,
+          tool_execution: 0,
+        };
+        for (const item of usageRecords) {
+          if (item.organizationId !== organizationId) continue;
+          if (filter.projectId && item.projectId !== filter.projectId) continue;
+          if (filter.since && item.createdAt < filter.since) continue;
+          totals[item.metricType] += item.quantity;
+        }
+        return totals;
       },
     },
     tickets: {
