@@ -1,6 +1,11 @@
 import type { Logger } from "pino";
 import { notFoundError } from "../../errors/app-error.js";
-import { aiProviderError, type AiMessage, type AiProvider, type AiTokenUsage } from "../../providers/ai.provider.js";
+import {
+  aiProviderError,
+  type AiMessage,
+  type AiProvider,
+  type AiTokenUsage,
+} from "../../providers/ai.provider.js";
 import type {
   KnowledgeBaseRepository,
   ProjectKnowledgeBaseRepository,
