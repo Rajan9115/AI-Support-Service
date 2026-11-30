@@ -24,6 +24,7 @@ export interface CreateAppOptions {
     projects: Router;
     knowledgeBases?: Router;
     documents?: Router;
+    runtime?: Router;
   };
 }
 
@@ -80,6 +81,9 @@ export function createApp(options: CreateAppOptions): Express {
     }
     if (options.v1Routers.documents) {
       app.use("/v1/documents", options.v1Routers.documents);
+    }
+    if (options.v1Routers.runtime) {
+      app.use("/v1/runtime", options.v1Routers.runtime);
     }
   }
 
