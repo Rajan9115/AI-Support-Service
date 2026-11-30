@@ -91,7 +91,9 @@
 - `_id`, `organizationId`, `projectId`, `conversationId`, `title`, `status` (`open | in_progress | resolved | closed`), `priority` (`low | medium | high | urgent`), `assignedUserId?`, `createdAt`, `updatedAt`.
 - **Indexes**: `{ organizationId, projectId, status, priority, updatedAt: -1 }`.
 
-### `Webhook` & `UsageRecord`
+### `Webhook`, `WebhookDelivery` & `UsageRecord`
 
-- `Webhook`: `{ organizationId, projectId, url, events, secretHash/encryptedSecret, enabled, createdAt, updatedAt }`.
+- `Webhook`: `{ organizationId, projectId, url, description?, events, secretPrefix, secretHash, encryptedSecret, enabled, createdByUserId, createdAt, updatedAt }` indexed by `{ organizationId, projectId, enabled }`.
+- `WebhookDelivery`: `{ organizationId, projectId, webhookId, eventId, eventType, payload, status, attemptCount, maxAttempts, nextAttemptAt?, lastHttpStatus?, lastError?, responseSnippet?, deliveredAt?, createdAt, updatedAt }` with unique `{ webhookId, eventId }` and `{ organizationId, webhookId, createdAt: -1 }`.
+- `ExternalIntegration`: `{ organizationId, projectId, name, description, baseUrl, allowedPaths, method, timeoutMs, maxResponseBytes, authType, authHeaderName?, encryptedSecret?, secretHint?, enabled, requiresApproval, createdByUserId, createdAt, updatedAt }` with unique `{ organizationId, projectId, name }`.
 - `UsageRecord`: `{ organizationId, projectId, metricType, quantity, idempotencyKey, createdAt }` indexed by `{ organizationId, createdAt: -1 }`.
