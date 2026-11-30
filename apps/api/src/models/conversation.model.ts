@@ -2,11 +2,7 @@ import { Schema, model, type Document, type Types } from "mongoose";
 
 export type ConversationChannel = "widget" | "api" | "sdk" | "playground";
 export type ConversationStatus =
-  | "ai_active"
-  | "handover_requested"
-  | "human_active"
-  | "resolved"
-  | "closed";
+  "ai_active" | "handover_requested" | "human_active" | "resolved" | "closed";
 
 export interface ConversationFeedback {
   rating: "positive" | "negative";
