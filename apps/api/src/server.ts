@@ -5,6 +5,7 @@ import { createMongooseRepositories, createV1Modules } from "./container.js";
 import { createMongoLifecycle } from "./infrastructure/database/mongo.js";
 import { createLogger } from "./infrastructure/logger/logger.js";
 import { createRedisLifecycle } from "./infrastructure/redis/redis.js";
+import { BullMqIngestionQueue } from "./modules/ingestion/ingestion.queue.js";
 
 async function startServer(): Promise<void> {
   const env = loadApiEnv();
@@ -15,10 +16,13 @@ async function startServer(): Promise<void> {
   await mongo.connect();
   await redis.connect();
 
+  const ingestionQueue = new BullMqIngestionQueue(redis.client);
+
   const v1 = createV1Modules({
     repositories: createMongooseRepositories(),
     sessionSecret: env.SESSION_SECRET,
     isProduction: env.NODE_ENV === "production",
+    ingestionQueue,
   });
 
   const app = createApp({
@@ -63,7 +67,7 @@ async function startServer(): Promise<void> {
 
     try {
       await closeHttp;
-      await Promise.allSettled([mongo.disconnect(), redis.disconnect()]);
+      await Promise.allSettled([ingestionQueue.close(), mongo.disconnect(), redis.disconnect()]);
       clearTimeout(forceTimeout);
       process.exit(0);
     } catch (err) {
