@@ -49,6 +49,8 @@ export function createProjectRouter(params: {
   projectService: ProjectService;
   knowledgeBaseService: KnowledgeBaseService;
   agentRouter?: Router;
+  webhookRouter?: Router;
+  integrationRouter?: Router;
   requireAuth: ReturnType<typeof createRequireAuthMiddleware>;
   requireTenant: ReturnType<typeof createRequireTenantMiddleware>;
 }): Router {
@@ -210,6 +212,12 @@ export function createProjectRouter(params: {
 
   if (params.agentRouter) {
     router.use("/:projectId/agent", params.agentRouter);
+  }
+  if (params.webhookRouter) {
+    router.use("/:projectId/webhooks", params.webhookRouter);
+  }
+  if (params.integrationRouter) {
+    router.use("/:projectId/integrations", params.integrationRouter);
   }
 
   return router;
