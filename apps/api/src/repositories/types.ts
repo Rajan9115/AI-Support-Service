@@ -1,3 +1,4 @@
+import type { AgentTone, HandoverRules } from "../models/agent.model.js";
 import type { AuditActorType } from "../models/audit-log.model.js";
 import type { ChunkMetadata } from "../models/document-chunk.model.js";
 import type { DocumentLifecycleStatus, DocumentSourceType } from "../models/document.model.js";
@@ -329,4 +330,107 @@ export interface DocumentChunkRepository {
   ): Promise<DocumentChunkRecord[]>;
   listByDocumentInOrg(organizationId: string, documentId: string): Promise<DocumentChunkRecord[]>;
   deleteByDocumentInOrg(organizationId: string, documentId: string): Promise<void>;
+}
+
+export interface AgentRecord {
+  id: string;
+  organizationId: string;
+  projectId: string;
+  name: string;
+  activePromptVersionId?: string;
+  modelName: string;
+  temperature: number;
+  maxTokens: number;
+  ragTopK: number;
+  ragMinScore: number;
+  tone: AgentTone;
+  language: string;
+  enabledTools: string[];
+  handoverRules: HandoverRules;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface PromptVersionRecord {
+  id: string;
+  organizationId: string;
+  projectId: string;
+  agentId: string;
+  version: number;
+  systemPrompt: string;
+  createdByUserId: string;
+  createdAt: Date;
+}
+
+export interface ToolDefinitionRecord {
+  id: string;
+  organizationId: string;
+  projectId: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  requiresApproval: boolean;
+  timeoutMs: number;
+  allowedEndpoint?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface AgentRepository {
+  findByProjectInOrg(organizationId: string, projectId: string): Promise<AgentRecord | null>;
+  upsertForProject(input: {
+    organizationId: string;
+    projectId: string;
+    name: string;
+    modelName?: string;
+    temperature?: number;
+    maxTokens?: number;
+    ragTopK?: number;
+    ragMinScore?: number;
+    tone?: AgentTone;
+    language?: string;
+    enabledTools?: string[];
+    handoverRules?: HandoverRules;
+    activePromptVersionId?: string;
+  }): Promise<AgentRecord>;
+  setActivePromptVersion(
+    organizationId: string,
+    agentId: string,
+    promptVersionId: string,
+  ): Promise<AgentRecord | null>;
+}
+
+export interface PromptVersionRepository {
+  create(input: {
+    organizationId: string;
+    projectId: string;
+    agentId: string;
+    version: number;
+    systemPrompt: string;
+    createdByUserId: string;
+  }): Promise<PromptVersionRecord>;
+  listByAgentInOrg(organizationId: string, agentId: string): Promise<PromptVersionRecord[]>;
+  findByIdInOrg(
+    organizationId: string,
+    promptVersionId: string,
+  ): Promise<PromptVersionRecord | null>;
+}
+
+export interface ToolDefinitionRepository {
+  upsert(input: {
+    organizationId: string;
+    projectId: string;
+    name: string;
+    description: string;
+    enabled?: boolean;
+    requiresApproval?: boolean;
+    timeoutMs?: number;
+    allowedEndpoint?: string;
+  }): Promise<ToolDefinitionRecord>;
+  listByProjectInOrg(organizationId: string, projectId: string): Promise<ToolDefinitionRecord[]>;
+  findByNameInProject(
+    organizationId: string,
+    projectId: string,
+    name: string,
+  ): Promise<ToolDefinitionRecord | null>;
 }
