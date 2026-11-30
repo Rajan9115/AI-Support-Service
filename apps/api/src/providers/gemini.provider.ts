@@ -47,7 +47,9 @@ function normalizeToolCalls(
     return [];
   }
   return calls
-    .filter((c): c is { name: string; args?: Record<string, unknown> } => typeof c.name === "string")
+    .filter(
+      (c): c is { name: string; args?: Record<string, unknown> } => typeof c.name === "string",
+    )
     .map((c) => ({
       name: c.name,
       arguments: c.args && typeof c.args === "object" ? c.args : {},
@@ -74,9 +76,10 @@ function mapGeminiError(err: unknown): never {
   if (err instanceof Error && err.name === "AppError") {
     throw err;
   }
-  const status = typeof (err as { status?: unknown })?.status === "number"
-    ? (err as { status: number }).status
-    : undefined;
+  const status =
+    typeof (err as { status?: unknown })?.status === "number"
+      ? (err as { status: number }).status
+      : undefined;
   const retryable = status === undefined || status === 429 || status >= 500;
   throw aiProviderError("AI provider request failed.", { retryable, cause: err });
 }
