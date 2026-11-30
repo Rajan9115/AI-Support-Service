@@ -16,6 +16,38 @@ export interface ApiFailure {
 
 export type ApiResponse<T> = ApiSuccess<T> | ApiFailure;
 
+export interface AuthMeResponse {
+  user: { id: string; email: string; name: string; status: string };
+  memberships: Array<{ organizationId: string; role: string; status: string }>;
+}
+
+export interface OrganizationItem {
+  id: string;
+  name: string;
+  slug: string;
+  plan: string;
+  status: string;
+}
+
+export interface ProjectItem {
+  id: string;
+  organizationId: string;
+  name: string;
+  slug: string;
+  publicId: string;
+  allowedOrigins: string[];
+  status: "active" | "archived";
+}
+
+export interface ApiKeyItem {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  scopes: string[];
+  revokedAt?: string;
+  createdAt: string;
+}
+
 export interface KnowledgeBaseItem {
   id: string;
   organizationId: string;
@@ -51,22 +83,105 @@ export interface DocumentItem {
   updatedAt: string;
 }
 
-export interface ProjectItem {
+export interface AgentConfigItem {
   id: string;
+  projectId: string;
   name: string;
-  slug: string;
-  publicId: string;
+  activePromptVersionId?: string;
+  modelName: string;
+  temperature: number;
+  maxTokens: number;
+  ragTopK: number;
+  ragMinScore: number;
+  tone: "professional" | "friendly" | "concise" | "empathetic";
+  language: string;
+  enabledTools: string[];
+  handoverRules: {
+    allowCustomerRequest: boolean;
+    minConfidenceScore: number;
+    sensitiveKeywords: string[];
+  };
+}
+
+export interface PromptVersionItem {
+  id: string;
+  version: number;
+  systemPrompt: string;
+  createdAt: string;
+}
+
+export interface ConversationItem {
+  id: string;
+  projectId: string;
+  endUserId?: string;
+  channel: string;
+  status: "ai_active" | "handover_requested" | "human_active" | "resolved" | "closed";
+  handoverReason?: string;
+  assignedUserId?: string;
+  lastMessageAt: string;
+}
+
+export interface MessageItem {
+  id: string;
+  senderType: "customer" | "ai" | "human_agent" | "system";
+  senderId?: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface TicketItem {
+  id: string;
+  projectId: string;
+  conversationId: string;
+  title: string;
+  status: "open" | "in_progress" | "resolved" | "closed";
+  priority: "low" | "medium" | "high" | "urgent";
+  assignedUserId?: string;
+  updatedAt: string;
 }
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
+const ORG_STORAGE_KEY = "resolveai_selected_org_id";
+const PROJECT_STORAGE_KEY = "resolveai_selected_project_id";
+
+export function getSelectedOrgId(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(ORG_STORAGE_KEY);
+}
+
+export function setSelectedOrgId(orgId: string | null): void {
+  if (typeof window === "undefined") return;
+  if (orgId) {
+    window.localStorage.setItem(ORG_STORAGE_KEY, orgId);
+  } else {
+    window.localStorage.removeItem(ORG_STORAGE_KEY);
+  }
+}
+
+export function getSelectedProjectId(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(PROJECT_STORAGE_KEY);
+}
+
+export function setSelectedProjectId(projectId: string | null): void {
+  if (typeof window === "undefined") return;
+  if (projectId) {
+    window.localStorage.setItem(PROJECT_STORAGE_KEY, projectId);
+  } else {
+    window.localStorage.removeItem(PROJECT_STORAGE_KEY);
+  }
+}
 
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData;
+  const orgId = getSelectedOrgId();
+
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     credentials: "include",
     headers: {
       ...(isFormData ? {} : { "Content-Type": "application/json" }),
+      ...(orgId ? { "X-Organization-Id": orgId } : {}),
       ...(init?.headers ?? {}),
     },
   });
