@@ -25,10 +25,7 @@ export class IngestionProcessor {
   constructor(private readonly deps: IngestionProcessorDeps) {}
 
   async processDocumentJob(payload: IngestionJobPayload): Promise<{ chunkCount: number }> {
-    const doc = await this.deps.documents.findByIdInOrg(
-      payload.organizationId,
-      payload.documentId,
-    );
+    const doc = await this.deps.documents.findByIdInOrg(payload.organizationId, payload.documentId);
 
     if (!doc || doc.status === "deleted") {
       this.deps.logger.info(
