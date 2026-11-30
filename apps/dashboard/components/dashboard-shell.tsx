@@ -20,6 +20,7 @@ const NAV_ITEMS = [
   { href: "/agent", label: "Agent Studio" },
   { href: "/inbox", label: "Support Inbox" },
   { href: "/tickets", label: "Tickets" },
+  { href: "/integrations", label: "Integrations" },
 ];
 
 export function DashboardShell(props: {
