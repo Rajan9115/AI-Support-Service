@@ -1,3 +1,9 @@
+import {
+  AgentModel,
+  type AgentDocument,
+  type AgentTone,
+  type HandoverRules,
+} from "../models/agent.model.js";
 import { ApiKeyModel, type ApiKeyDocument } from "../models/api-key.model.js";
 import { AuditLogModel } from "../models/audit-log.model.js";
 import { DocumentChunkModel, type DocumentChunkDocument } from "../models/document-chunk.model.js";
@@ -17,9 +23,16 @@ import {
   type ProjectKnowledgeBaseDocument,
 } from "../models/project-knowledge-base.model.js";
 import { ProjectModel, type ProjectDocument } from "../models/project.model.js";
+import { PromptVersionModel, type PromptVersionDocument } from "../models/prompt-version.model.js";
 import { SessionModel, type SessionDocument } from "../models/session.model.js";
+import {
+  ToolDefinitionModel,
+  type ToolDefinitionDocument,
+} from "../models/tool-definition.model.js";
 import { UserModel, type UserDocument } from "../models/user.model.js";
 import type {
+  AgentRecord,
+  AgentRepository,
   ApiKeyRecord,
   ApiKeyRepository,
   AuditLogInput,
@@ -33,6 +46,20 @@ import type {
   KnowledgeBaseRepository,
   MemberRecord,
   OrganizationRecord,
+  OrganizationRepository,
+  ProjectKnowledgeBaseRecord,
+  ProjectKnowledgeBaseRepository,
+  ProjectRecord,
+  ProjectRepository,
+  PromptVersionRecord,
+  PromptVersionRepository,
+  SessionRecord,
+  SessionRepository,
+  ToolDefinitionRecord,
+  ToolDefinitionRepository,
+  UserRecord,
+  UserRepository,
+} from "./types.js";
   OrganizationRepository,
   ProjectKnowledgeBaseRecord,
   ProjectKnowledgeBaseRepository,
@@ -617,5 +644,162 @@ export class MongooseDocumentChunkRepository implements DocumentChunkRepository 
 
   async deleteByDocumentInOrg(organizationId: string, documentId: string): Promise<void> {
     await DocumentChunkModel.deleteMany({ organizationId, documentId });
+  }
+}
+
+function toAgentRecord(doc: AgentDocument): AgentRecord {
+  return {
+    id: doc._id.toString(),
+    organizationId: doc.organizationId.toString(),
+    projectId: doc.projectId.toString(),
+    name: doc.name,
+    activePromptVersionId: doc.activePromptVersionId?.toString(),
+    modelName: doc.modelName,
+    temperature: doc.temperature,
+    maxTokens: doc.maxTokens,
+    ragTopK: doc.ragTopK,
+    ragMinScore: doc.ragMinScore,
+    tone: doc.tone,
+    language: doc.language,
+    enabledTools: doc.enabledTools,
+    handoverRules: doc.handoverRules,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+function toPromptVersionRecord(doc: PromptVersionDocument): PromptVersionRecord {
+  return {
+    id: doc._id.toString(),
+    organizationId: doc.organizationId.toString(),
+    projectId: doc.projectId.toString(),
+    agentId: doc.agentId.toString(),
+    version: doc.version,
+    systemPrompt: doc.systemPrompt,
+    createdByUserId: doc.createdByUserId.toString(),
+    createdAt: doc.createdAt,
+  };
+}
+
+function toToolDefinitionRecord(doc: ToolDefinitionDocument): ToolDefinitionRecord {
+  return {
+    id: doc._id.toString(),
+    organizationId: doc.organizationId.toString(),
+    projectId: doc.projectId.toString(),
+    name: doc.name,
+    description: doc.description,
+    enabled: doc.enabled,
+    requiresApproval: doc.requiresApproval,
+    timeoutMs: doc.timeoutMs,
+    allowedEndpoint: doc.allowedEndpoint,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+export class MongooseAgentRepository implements AgentRepository {
+  async findByProjectInOrg(organizationId: string, projectId: string): Promise<AgentRecord | null> {
+    const doc = await AgentModel.findOne({ organizationId, projectId });
+    return doc ? toAgentRecord(doc) : null;
+  }
+
+  async upsertForProject(input: {
+    organizationId: string;
+    projectId: string;
+    name: string;
+    modelName?: string;
+    temperature?: number;
+    maxTokens?: number;
+    ragTopK?: number;
+    ragMinScore?: number;
+    tone?: AgentTone;
+    language?: string;
+    enabledTools?: string[];
+    handoverRules?: HandoverRules;
+    activePromptVersionId?: string;
+  }): Promise<AgentRecord> {
+    const doc = await AgentModel.findOneAndUpdate(
+      { organizationId: input.organizationId, projectId: input.projectId },
+      { $set: input },
+      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+    );
+    return toAgentRecord(doc);
+  }
+
+  async setActivePromptVersion(
+    organizationId: string,
+    agentId: string,
+    promptVersionId: string,
+  ): Promise<AgentRecord | null> {
+    const doc = await AgentModel.findOneAndUpdate(
+      { _id: agentId, organizationId },
+      { $set: { activePromptVersionId: promptVersionId } },
+      { new: true },
+    );
+    return doc ? toAgentRecord(doc) : null;
+  }
+}
+
+export class MongoosePromptVersionRepository implements PromptVersionRepository {
+  async create(input: {
+    organizationId: string;
+    projectId: string;
+    agentId: string;
+    version: number;
+    systemPrompt: string;
+    createdByUserId: string;
+  }): Promise<PromptVersionRecord> {
+    const doc = await PromptVersionModel.create(input);
+    return toPromptVersionRecord(doc);
+  }
+
+  async listByAgentInOrg(organizationId: string, agentId: string): Promise<PromptVersionRecord[]> {
+    const docs = await PromptVersionModel.find({ organizationId, agentId }).sort({ version: -1 });
+    return docs.map(toPromptVersionRecord);
+  }
+
+  async findByIdInOrg(
+    organizationId: string,
+    promptVersionId: string,
+  ): Promise<PromptVersionRecord | null> {
+    const doc = await PromptVersionModel.findOne({ _id: promptVersionId, organizationId });
+    return doc ? toPromptVersionRecord(doc) : null;
+  }
+}
+
+export class MongooseToolDefinitionRepository implements ToolDefinitionRepository {
+  async upsert(input: {
+    organizationId: string;
+    projectId: string;
+    name: string;
+    description: string;
+    enabled?: boolean;
+    requiresApproval?: boolean;
+    timeoutMs?: number;
+    allowedEndpoint?: string;
+  }): Promise<ToolDefinitionRecord> {
+    const doc = await ToolDefinitionModel.findOneAndUpdate(
+      { organizationId: input.organizationId, projectId: input.projectId, name: input.name },
+      { $set: input },
+      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+    );
+    return toToolDefinitionRecord(doc);
+  }
+
+  async listByProjectInOrg(
+    organizationId: string,
+    projectId: string,
+  ): Promise<ToolDefinitionRecord[]> {
+    const docs = await ToolDefinitionModel.find({ organizationId, projectId }).sort({ name: 1 });
+    return docs.map(toToolDefinitionRecord);
+  }
+
+  async findByNameInProject(
+    organizationId: string,
+    projectId: string,
+    name: string,
+  ): Promise<ToolDefinitionRecord | null> {
+    const doc = await ToolDefinitionModel.findOne({ organizationId, projectId, name });
+    return doc ? toToolDefinitionRecord(doc) : null;
   }
 }
