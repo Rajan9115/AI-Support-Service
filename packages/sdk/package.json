@@ -1,0 +1,33 @@
+{
+  "name": "@resolveai/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@resolveai/shared": "*"
+  },
+  "devDependencies": {
+    "@resolveai/config": "*",
+    "@types/node": "^20",
+    "typescript": "^5",
+    "vitest": "^3.0.8"
+  }
+}

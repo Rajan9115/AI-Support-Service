@@ -7,6 +7,7 @@ import type {
   ProjectRecord,
   ProjectRepository,
 } from "../../repositories/types.js";
+import type { QuotaService } from "../analytics/quota.service.js";
 import {
   generateProjectApiKey,
   generatePublicProjectId,
@@ -45,6 +46,7 @@ export interface ProjectServiceDeps {
   projects: ProjectRepository;
   apiKeys: ApiKeyRepository;
   auditLogs: AuditLogRepository;
+  quotaService?: QuotaService;
 }
 
 export class ProjectService {
@@ -56,6 +58,10 @@ export class ProjectService {
     input: { name: string; slug: string; allowedOrigins?: string[] },
     requestId: string,
   ): Promise<ProjectRecord> {
+    if (this.deps.quotaService) {
+      await this.deps.quotaService.assertCanCreateProject(organizationId);
+    }
+
     const existing = await this.deps.projects.findBySlugInOrg(organizationId, input.slug);
     if (existing) {
       throw conflictError("A project with this slug already exists in the organization.");

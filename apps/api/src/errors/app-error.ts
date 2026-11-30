@@ -77,6 +77,19 @@ export function rateLimitedError(
   });
 }
 
+export function quotaExceededError(
+  message: string = "Monthly plan quota exceeded.",
+  details?: unknown[],
+): AppError {
+  return new AppError({
+    code: ERROR_CODES.QUOTA_EXCEEDED,
+    message,
+    statusCode: 429,
+    retryable: false,
+    details,
+  });
+}
+
 export function dependencyUnavailableError(
   message: string = "A required dependency is unavailable.",
   cause?: unknown,

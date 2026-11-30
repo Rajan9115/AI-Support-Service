@@ -1,0 +1,70 @@
+name: Deploy ResolveAI
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target deployment environment
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+      target_api_url:
+        description: Deployed API URL for post-deploy smoke checks (optional)
+        required: false
+        type: string
+
+jobs:
+  pre_release_checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Security dependency audit (advisory)
+        run: npm audit --audit-level=critical --omit=dev || true
+      - name: Self-test operational drills
+        run: |
+          node scripts/load-test.mjs --self-test
+          node scripts/backup-restore-drill.mjs --self-test
+
+  build_containers:
+    needs: pre_release_checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build API and Worker container image
+        run: docker build -f infrastructure/docker/Dockerfile.api -t resolveai-api:${{ github.sha }} .
+      - name: Build Dashboard container image
+        run: |
+          docker build -f infrastructure/docker/Dockerfile.dashboard \
+            --build-arg NEXT_PUBLIC_API_BASE_URL=${{ vars.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:4000' }} \
+            -t resolveai-dashboard:${{ github.sha }} .
+
+  smoke_verify_target:
+    needs: build_containers
+    if: ${{ inputs.target_api_url != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run live staging/production smoke checks
+        env:
+          TARGET_API_URL: ${{ inputs.target_api_url }}
+          METRICS_TOKEN: ${{ secrets.METRICS_TOKEN }}
+        run: node scripts/smoke-test.mjs

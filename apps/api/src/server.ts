@@ -4,7 +4,16 @@ import { getAllowedDashboardOrigins, loadApiEnv } from "./config/env.js";
 import { createMongooseRepositories, createV1Modules } from "./container.js";
 import { createMongoLifecycle } from "./infrastructure/database/mongo.js";
 import { createLogger } from "./infrastructure/logger/logger.js";
+import { MetricsRegistry } from "./infrastructure/metrics/metrics.js";
+import {
+  createSocketIoRealtime,
+  noopRealtimeEmitter,
+  type RealtimeEmitter,
+} from "./infrastructure/realtime/socket.js";
 import { createRedisLifecycle } from "./infrastructure/redis/redis.js";
+import { BullMqIngestionQueue } from "./modules/ingestion/ingestion.queue.js";
+import { BullMqWebhookQueue } from "./modules/webhooks/webhook.queue.js";
+import { GeminiAiProvider } from "./providers/gemini.provider.js";
 
 async function startServer(): Promise<void> {
   const env = loadApiEnv();
@@ -15,30 +24,75 @@ async function startServer(): Promise<void> {
   await mongo.connect();
   await redis.connect();
 
+  const ingestionQueue = new BullMqIngestionQueue(redis.client);
+  const webhookQueue = new BullMqWebhookQueue(redis.client);
+  const aiProvider = env.GEMINI_API_KEY
+    ? new GeminiAiProvider({
+        apiKey: env.GEMINI_API_KEY,
+        defaultModel: env.GEMINI_MODEL,
+        embeddingModel: env.GEMINI_EMBEDDING_MODEL,
+      })
+    : undefined;
+
+  const repositories = createMongooseRepositories();
+  const metrics = new MetricsRegistry();
+  let realtimeTarget: RealtimeEmitter = noopRealtimeEmitter;
+  const realtimeProxy: RealtimeEmitter = {
+    emitNewMessage: (event) => realtimeTarget.emitNewMessage(event),
+    emitConversationUpdated: (event) => realtimeTarget.emitConversationUpdated(event),
+    close: () => realtimeTarget.close(),
+  };
+
   const v1 = createV1Modules({
-    repositories: createMongooseRepositories(),
+    repositories,
     sessionSecret: env.SESSION_SECRET,
     isProduction: env.NODE_ENV === "production",
+    ingestionQueue,
+    webhookQueue,
+    aiProvider,
+    logger,
+    realtime: realtimeProxy,
+    metrics,
   });
 
+  const allowedOrigins = getAllowedDashboardOrigins(env);
   const app = createApp({
     logger,
-    allowedOrigins: getAllowedDashboardOrigins(env),
+    allowedOrigins,
+    isRuntimeOriginAllowed: (origin) =>
+      repositories.projects.isOriginAllowed?.(origin) ?? Promise.resolve(false),
     readinessChecks: {
       checkMongo: mongo.isReady,
       checkRedis: redis.isReady,
     },
+    metrics,
+    metricsToken: env.METRICS_TOKEN,
     v1Routers: {
       auth: v1.authRouter,
       organizations: v1.organizationRouter,
       projects: v1.projectRouter,
       knowledgeBases: v1.knowledgeBaseRouter,
       documents: v1.documentRouter,
+      runtime: v1.runtimeRouter,
+      conversations: v1.conversationsRouter,
+      tickets: v1.ticketsRouter,
+      analytics: v1.analyticsRouter,
     },
   });
 
   const server: Server = app.listen(env.PORT, () => {
     logger.info({ port: env.PORT, env: env.NODE_ENV }, "ResolveAI API server listening");
+  });
+
+  realtimeTarget = createSocketIoRealtime({
+    httpServer: server,
+    allowedOrigins,
+    sessionSecret: env.SESSION_SECRET,
+    resolveUserOrgId: async (userId) => {
+      const memberships = await repositories.organizations.listMembersByUser(userId);
+      return memberships[0]?.organizationId ?? null;
+    },
+    logger,
   });
 
   let shuttingDown = false;
@@ -63,7 +117,13 @@ async function startServer(): Promise<void> {
 
     try {
       await closeHttp;
-      await Promise.allSettled([mongo.disconnect(), redis.disconnect()]);
+      await Promise.allSettled([
+        realtimeProxy.close(),
+        ingestionQueue.close(),
+        webhookQueue.close(),
+        mongo.disconnect(),
+        redis.disconnect(),
+      ]);
       clearTimeout(forceTimeout);
       process.exit(0);
     } catch (err) {

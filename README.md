@@ -12,6 +12,8 @@ Multi-tenant AI customer-support infrastructure built as a modular monolith with
 - `apps/dashboard` — Next.js App Router dashboard (`@resolveai/dashboard`)
 - `apps/api` — Node.js + Express API & background workers (`@resolveai/api`)
 - `packages/shared` — Shared Zod schemas, error codes, and types (`@resolveai/shared`)
+- `packages/sdk` — Typed JS/TS SDK and webhook signature verification helpers (`@resolveai/sdk`)
+- `packages/widget` — Embeddable Shadow DOM customer-support chat widget (`@resolveai/widget`)
 - `packages/config` — Shared strict TypeScript configurations (`@resolveai/config`)
 - `docs/` — Canonical architecture, schema, API, security, operations, and ADR documentation
 
