@@ -285,7 +285,8 @@ export class AgentService {
 
     if (escalationDecision.shouldEscalate) {
       return {
-        answer: "I'm transferring your conversation to a human support specialist who can help you further.",
+        answer:
+          "I'm transferring your conversation to a human support specialist who can help you further.",
         citations: [],
         grounded: false,
         escalation: escalationDecision,
