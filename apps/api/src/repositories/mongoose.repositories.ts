@@ -1,5 +1,9 @@
 import { ApiKeyModel, type ApiKeyDocument } from "../models/api-key.model.js";
 import { AuditLogModel } from "../models/audit-log.model.js";
+import {
+  DocumentChunkModel,
+  type DocumentChunkDocument,
+} from "../models/document-chunk.model.js";
 import { DocumentModel, type KnowledgeDocument } from "../models/document.model.js";
 import {
   KnowledgeBaseModel,
@@ -23,6 +27,9 @@ import type {
   ApiKeyRepository,
   AuditLogInput,
   AuditLogRepository,
+  DocumentChunkInput,
+  DocumentChunkRecord,
+  DocumentChunkRepository,
   DocumentRecord,
   DocumentRepository,
   KnowledgeBaseRecord,
@@ -545,6 +552,7 @@ export class MongooseDocumentRepository implements DocumentRepository {
       status?: DocumentRecord["status"];
       errorCode?: string;
       errorMessage?: string;
+      chunkCount?: number;
     },
   ): Promise<DocumentRecord | null> {
     const doc = await DocumentModel.findOneAndUpdate(
@@ -565,5 +573,52 @@ export class MongooseDocumentRepository implements DocumentRepository {
       { new: true },
     );
     return doc ? toDocumentRecord(doc) : null;
+  }
+}
+
+function toDocumentChunkRecord(doc: DocumentChunkDocument): DocumentChunkRecord {
+  return {
+    id: doc._id.toString(),
+    organizationId: doc.organizationId.toString(),
+    knowledgeBaseId: doc.knowledgeBaseId.toString(),
+    documentId: doc.documentId.toString(),
+    version: doc.version,
+    chunkIndex: doc.chunkIndex,
+    content: doc.content,
+    tokenCount: doc.tokenCount,
+    embedding: doc.embedding,
+    embeddingModel: doc.embeddingModel,
+    metadata: doc.metadata,
+    createdAt: doc.createdAt,
+  };
+}
+
+export class MongooseDocumentChunkRepository implements DocumentChunkRepository {
+  async replaceChunksForDocumentVersion(
+    organizationId: string,
+    documentId: string,
+    version: number,
+    chunks: DocumentChunkInput[],
+  ): Promise<DocumentChunkRecord[]> {
+    await DocumentChunkModel.deleteMany({ organizationId, documentId, version });
+    if (chunks.length === 0) {
+      return [];
+    }
+    const inserted = await DocumentChunkModel.insertMany(chunks);
+    return inserted.map(toDocumentChunkRecord);
+  }
+
+  async listByDocumentInOrg(
+    organizationId: string,
+    documentId: string,
+  ): Promise<DocumentChunkRecord[]> {
+    const docs = await DocumentChunkModel.find({ organizationId, documentId }).sort({
+      chunkIndex: 1,
+    });
+    return docs.map(toDocumentChunkRecord);
+  }
+
+  async deleteByDocumentInOrg(organizationId: string, documentId: string): Promise<void> {
+    await DocumentChunkModel.deleteMany({ organizationId, documentId });
   }
 }
