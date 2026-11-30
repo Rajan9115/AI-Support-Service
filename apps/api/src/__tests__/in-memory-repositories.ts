@@ -14,6 +14,7 @@ import type {
   ProjectRecord,
   PromptVersionRecord,
   SessionRecord,
+  TicketRecord,
   ToolDefinitionRecord,
   UsageRecordInput,
   UserRecord,
@@ -37,6 +38,7 @@ export function createInMemoryRepositories(): CoreRepositories & {
   const conversations: ConversationRecord[] = [];
   const messages: MessageRecord[] = [];
   const usageRecords: UsageRecordInput[] = [];
+  const tickets: TicketRecord[] = [];
   const auditLogsList: AuditLogInput[] = [];
 
   return {
@@ -589,7 +591,16 @@ export function createInMemoryRepositories(): CoreRepositories & {
           ) ?? null
         );
       },
+      async findByIdInOrg(organizationId, conversationId) {
+        return (
+          conversations.find(
+            (c) => c.id === conversationId && c.organizationId === organizationId,
+          ) ?? null
+        );
+      },
       async listByOrg(organizationId, filter = {}) {
+        const offset = filter.offset ?? 0;
+        const limit = filter.limit ?? 50;
         return conversations
           .filter((c) => {
             if (c.organizationId !== organizationId) return false;
@@ -597,7 +608,7 @@ export function createInMemoryRepositories(): CoreRepositories & {
             if (filter.status && c.status !== filter.status) return false;
             return true;
           })
-          .slice(0, filter.limit ?? 50);
+          .slice(offset, offset + limit);
       },
       async updateByIdInProject(organizationId, projectId, conversationId, input) {
         const found = conversations.find(
@@ -683,6 +694,53 @@ export function createInMemoryRepositories(): CoreRepositories & {
       },
       async listByOrg(organizationId, limit = 100) {
         return usageRecords.filter((u) => u.organizationId === organizationId).slice(0, limit);
+      },
+    },
+    tickets: {
+      async create(input) {
+        const now = new Date();
+        const record: TicketRecord = {
+          id: randomUUID(),
+          organizationId: input.organizationId,
+          projectId: input.projectId,
+          conversationId: input.conversationId,
+          title: input.title,
+          status: "open",
+          priority: input.priority ?? "medium",
+          assignedUserId: input.assignedUserId,
+          createdAt: now,
+          updatedAt: now,
+        };
+        tickets.push(record);
+        return record;
+      },
+      async findByIdInOrg(organizationId, ticketId) {
+        return (
+          tickets.find((t) => t.id === ticketId && t.organizationId === organizationId) ?? null
+        );
+      },
+      async listByOrg(organizationId, filter = {}) {
+        const offset = filter.offset ?? 0;
+        const limit = filter.limit ?? 50;
+        return tickets
+          .filter((t) => {
+            if (t.organizationId !== organizationId) return false;
+            if (filter.projectId && t.projectId !== filter.projectId) return false;
+            if (filter.status && t.status !== filter.status) return false;
+            if (filter.priority && t.priority !== filter.priority) return false;
+            return true;
+          })
+          .slice(offset, offset + limit);
+      },
+      async updateByIdInOrg(organizationId, ticketId, input) {
+        const found = tickets.find((t) => t.id === ticketId && t.organizationId === organizationId);
+        if (!found) return null;
+        if (input.title !== undefined) found.title = input.title;
+        if (input.status !== undefined) found.status = input.status;
+        if (input.priority !== undefined) found.priority = input.priority;
+        if (input.assignedUserId !== undefined) found.assignedUserId = input.assignedUserId;
+        found.updatedAt = new Date();
+        return found;
       },
     },
   };
