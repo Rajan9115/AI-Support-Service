@@ -140,6 +140,47 @@ export interface TicketItem {
   updatedAt: string;
 }
 
+export interface WebhookItem {
+  id: string;
+  projectId: string;
+  url: string;
+  description?: string;
+  events: string[];
+  secretPrefix: string;
+  enabled: boolean;
+  createdAt: string;
+}
+
+export interface WebhookDeliveryItem {
+  id: string;
+  webhookId: string;
+  eventId: string;
+  eventType: string;
+  status: "pending" | "delivered" | "failed" | "dead_letter";
+  attemptCount: number;
+  lastHttpStatus?: number;
+  lastError?: string;
+  createdAt: string;
+}
+
+export interface ExternalIntegrationItem {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string;
+  baseUrl: string;
+  allowedPaths: string[];
+  method: "GET" | "POST";
+  timeoutMs: number;
+  maxResponseBytes: number;
+  authType: "none" | "bearer" | "header";
+  authHeaderName?: string;
+  hasSecret: boolean;
+  secretHint?: string;
+  enabled: boolean;
+  requiresApproval: boolean;
+}
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
 const ORG_STORAGE_KEY = "resolveai_selected_org_id";
 const PROJECT_STORAGE_KEY = "resolveai_selected_project_id";
