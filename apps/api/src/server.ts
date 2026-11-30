@@ -4,6 +4,7 @@ import { getAllowedDashboardOrigins, loadApiEnv } from "./config/env.js";
 import { createMongooseRepositories, createV1Modules } from "./container.js";
 import { createMongoLifecycle } from "./infrastructure/database/mongo.js";
 import { createLogger } from "./infrastructure/logger/logger.js";
+import { MetricsRegistry } from "./infrastructure/metrics/metrics.js";
 import {
   createSocketIoRealtime,
   noopRealtimeEmitter,
@@ -34,6 +35,7 @@ async function startServer(): Promise<void> {
     : undefined;
 
   const repositories = createMongooseRepositories();
+  const metrics = new MetricsRegistry();
   let realtimeTarget: RealtimeEmitter = noopRealtimeEmitter;
   const realtimeProxy: RealtimeEmitter = {
     emitNewMessage: (event) => realtimeTarget.emitNewMessage(event),
@@ -50,6 +52,7 @@ async function startServer(): Promise<void> {
     aiProvider,
     logger,
     realtime: realtimeProxy,
+    metrics,
   });
 
   const allowedOrigins = getAllowedDashboardOrigins(env);
@@ -62,6 +65,8 @@ async function startServer(): Promise<void> {
       checkMongo: mongo.isReady,
       checkRedis: redis.isReady,
     },
+    metrics,
+    metricsToken: env.METRICS_TOKEN,
     v1Routers: {
       auth: v1.authRouter,
       organizations: v1.organizationRouter,
@@ -71,6 +76,7 @@ async function startServer(): Promise<void> {
       runtime: v1.runtimeRouter,
       conversations: v1.conversationsRouter,
       tickets: v1.ticketsRouter,
+      analytics: v1.analyticsRouter,
     },
   });
 
