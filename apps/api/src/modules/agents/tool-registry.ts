@@ -1,7 +1,12 @@
 import { z, type ZodTypeAny } from "zod";
 import { forbiddenError, validationError } from "../../errors/app-error.js";
 import type { AiToolDeclaration } from "../../providers/ai.provider.js";
-import type { AuditLogRepository, ToolDefinitionRepository } from "../../repositories/types.js";
+import type {
+  AuditLogRepository,
+  ToolDefinitionRepository,
+  UsageRecordRepository,
+} from "../../repositories/types.js";
+import type { QuotaService } from "../analytics/quota.service.js";
 
 export interface ToolExecutionContext {
   organizationId: string;
@@ -57,6 +62,8 @@ export class GovernedToolRegistry {
     private readonly deps: {
       toolDefinitions: ToolDefinitionRepository;
       auditLogs: AuditLogRepository;
+      usageRecords?: UsageRecordRepository;
+      quotaService?: QuotaService;
     },
   ) {}
 
@@ -145,6 +152,10 @@ export class GovernedToolRegistry {
     }
 
     const timeoutMs = override ? override.timeoutMs : tool.defaultTimeoutMs;
+    if (this.deps.quotaService) {
+      await this.deps.quotaService.assertWithinUsageQuota(ctx.organizationId, "tool_execution", 1);
+    }
+
     try {
       const result = await runWithTimeout(
         tool.execute(parsedArgs.data as Record<string, unknown>, ctx),
@@ -158,6 +169,16 @@ export class GovernedToolRegistry {
 
       if (cacheKey) {
         this.idempotencyCache.set(cacheKey, outcome);
+      }
+
+      if (this.deps.usageRecords) {
+        await this.deps.usageRecords.recordIdempotent({
+          organizationId: ctx.organizationId,
+          projectId: ctx.projectId,
+          metricType: "tool_execution",
+          quantity: 1,
+          idempotencyKey: `tool_${ctx.requestId}_${params.toolName}_${ctx.idempotencyKey ?? "once"}`,
+        });
       }
 
       await this.deps.auditLogs.record({
