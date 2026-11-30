@@ -24,4 +24,7 @@ const promptVersionSchema = new Schema<PromptVersionDocument>(
 
 promptVersionSchema.index({ organizationId: 1, agentId: 1, version: 1 }, { unique: true });
 
-export const PromptVersionModel = model<PromptVersionDocument>("PromptVersion", promptVersionSchema);
+export const PromptVersionModel = model<PromptVersionDocument>(
+  "PromptVersion",
+  promptVersionSchema,
+);
