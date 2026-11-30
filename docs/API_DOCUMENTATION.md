@@ -106,3 +106,12 @@
 - `GET/POST /v1/projects/:projectId/integrations`
 - `PATCH/DELETE /v1/projects/:projectId/integrations/:integrationId`
 - `POST /v1/projects/:projectId/integrations/:integrationId/execute`
+
+### Usage Analytics, Quotas, Audit Logs & Observability (Phase 11)
+
+- `GET /metrics` — Prometheus exposition metrics (optional Bearer token via `METRICS_TOKEN`)
+- `GET /v1/analytics/overview?projectId=...&days=30` — Organization/project plan quotas, metered usage (`runtime_message`, `ai_input_tokens`, `ai_output_tokens`, `ingestion_chunks`, `tool_execution`), conversation/ticket/ingestion stats
+- `GET /v1/analytics/audit-logs` — Filtered & paginated organization audit trail (`owner`/`admin`)
+- `POST /v1/analytics/audit-logs/retention` — Apply audit log retention policy (`owner`, minimum 7 days)
+- `GET /v1/analytics/metrics` — JSON telemetry snapshot (`owner`/`admin`)
+- Quota breaches return HTTP `429` with stable code `QUOTA_EXCEEDED`.
