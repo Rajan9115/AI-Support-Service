@@ -21,6 +21,7 @@ const NAV_ITEMS = [
   { href: "/inbox", label: "Support Inbox" },
   { href: "/tickets", label: "Tickets" },
   { href: "/integrations", label: "Integrations" },
+  { href: "/analytics", label: "Analytics & Quotas" },
 ];
 
 export function DashboardShell(props: {
