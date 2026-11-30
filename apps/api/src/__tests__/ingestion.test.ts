@@ -12,7 +12,11 @@ import type {
   IngestionQueueAdapter,
 } from "../modules/ingestion/ingestion.queue.js";
 import { DeterministicStubEmbeddingProvider } from "../providers/embedding.provider.js";
-import type { DocumentChunkInput, DocumentChunkRecord, DocumentChunkRepository } from "../repositories/types.js";
+import type {
+  DocumentChunkInput,
+  DocumentChunkRecord,
+  DocumentChunkRepository,
+} from "../repositories/types.js";
 import { assertSafePublicUrl, safeFetchWithRedirects } from "../security/ssrf-guard.js";
 import { createInMemoryRepositories } from "./in-memory-repositories.js";
 
