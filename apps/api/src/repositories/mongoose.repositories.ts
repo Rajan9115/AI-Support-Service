@@ -6,6 +6,13 @@ import {
 } from "../models/agent.model.js";
 import { ApiKeyModel, type ApiKeyDocument } from "../models/api-key.model.js";
 import { AuditLogModel } from "../models/audit-log.model.js";
+import {
+  ConversationModel,
+  type ConversationChannel,
+  type ConversationDocument,
+  type ConversationFeedback,
+  type ConversationStatus,
+} from "../models/conversation.model.js";
 import { DocumentChunkModel, type DocumentChunkDocument } from "../models/document-chunk.model.js";
 import { DocumentModel, type KnowledgeDocument } from "../models/document.model.js";
 import {
@@ -13,6 +20,13 @@ import {
   type KnowledgeBaseDocument,
   type KnowledgeBaseStatus,
 } from "../models/knowledge-base.model.js";
+import {
+  MessageModel,
+  type MessageAiMetadata,
+  type MessageCitation,
+  type MessageDocument,
+  type MessageSenderType,
+} from "../models/message.model.js";
 import {
   OrganizationMemberModel,
   type OrganizationMemberDocument,
@@ -29,6 +43,7 @@ import {
   ToolDefinitionModel,
   type ToolDefinitionDocument,
 } from "../models/tool-definition.model.js";
+import { UsageRecordModel } from "../models/usage-record.model.js";
 import { UserModel, type UserDocument } from "../models/user.model.js";
 import type {
   AgentRecord,
@@ -37,6 +52,8 @@ import type {
   ApiKeyRepository,
   AuditLogInput,
   AuditLogRepository,
+  ConversationRecord,
+  ConversationRepository,
   DocumentChunkInput,
   DocumentChunkRecord,
   DocumentChunkRepository,
@@ -45,6 +62,8 @@ import type {
   KnowledgeBaseRecord,
   KnowledgeBaseRepository,
   MemberRecord,
+  MessageRecord,
+  MessageRepository,
   OrganizationRecord,
   OrganizationRepository,
   ProjectKnowledgeBaseRecord,
@@ -57,6 +76,8 @@ import type {
   SessionRepository,
   ToolDefinitionRecord,
   ToolDefinitionRepository,
+  UsageRecordInput,
+  UsageRecordRepository,
   UserRecord,
   UserRepository,
 } from "./types.js";
@@ -286,6 +307,11 @@ export class MongooseProjectRepository implements ProjectRepository {
 
   async findByIdInOrg(organizationId: string, projectId: string): Promise<ProjectRecord | null> {
     const doc = await ProjectModel.findOne({ _id: projectId, organizationId });
+    return doc ? toProjectRecord(doc) : null;
+  }
+
+  async findByPublicId(publicId: string): Promise<ProjectRecord | null> {
+    const doc = await ProjectModel.findOne({ publicId });
     return doc ? toProjectRecord(doc) : null;
   }
 
@@ -791,5 +817,183 @@ export class MongooseToolDefinitionRepository implements ToolDefinitionRepositor
   ): Promise<ToolDefinitionRecord | null> {
     const doc = await ToolDefinitionModel.findOne({ organizationId, projectId, name });
     return doc ? toToolDefinitionRecord(doc) : null;
+  }
+}
+
+function toConversationRecord(doc: ConversationDocument): ConversationRecord {
+  return {
+    id: doc._id.toString(),
+    organizationId: doc.organizationId.toString(),
+    projectId: doc.projectId.toString(),
+    endUserId: doc.endUserId,
+    channel: doc.channel,
+    status: doc.status,
+    handoverReason: doc.handoverReason,
+    assignedUserId: doc.assignedUserId?.toString(),
+    feedback: doc.feedback,
+    lastMessageAt: doc.lastMessageAt,
+    endedAt: doc.endedAt,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+function toMessageRecord(doc: MessageDocument): MessageRecord {
+  return {
+    id: doc._id.toString(),
+    organizationId: doc.organizationId.toString(),
+    projectId: doc.projectId.toString(),
+    conversationId: doc.conversationId.toString(),
+    senderType: doc.senderType,
+    senderId: doc.senderId,
+    content: doc.content,
+    citations: doc.citations ?? [],
+    aiMetadata: doc.aiMetadata,
+    idempotencyKey: doc.idempotencyKey,
+    replyToMessageId: doc.replyToMessageId?.toString(),
+    createdAt: doc.createdAt,
+  };
+}
+
+export class MongooseConversationRepository implements ConversationRepository {
+  async create(input: {
+    organizationId: string;
+    projectId: string;
+    endUserId?: string;
+    channel: ConversationChannel;
+  }): Promise<ConversationRecord> {
+    const doc = await ConversationModel.create(input);
+    return toConversationRecord(doc);
+  }
+
+  async findByIdInProject(
+    organizationId: string,
+    projectId: string,
+    conversationId: string,
+  ): Promise<ConversationRecord | null> {
+    const doc = await ConversationModel.findOne({ _id: conversationId, organizationId, projectId });
+    return doc ? toConversationRecord(doc) : null;
+  }
+
+  async listByOrg(
+    organizationId: string,
+    filter: { projectId?: string; status?: ConversationStatus; limit?: number } = {},
+  ): Promise<ConversationRecord[]> {
+    const query: Record<string, unknown> = { organizationId };
+    if (filter.projectId) query.projectId = filter.projectId;
+    if (filter.status) query.status = filter.status;
+
+    const docs = await ConversationModel.find(query)
+      .sort({ updatedAt: -1 })
+      .limit(filter.limit ?? 50);
+    return docs.map(toConversationRecord);
+  }
+
+  async updateByIdInProject(
+    organizationId: string,
+    projectId: string,
+    conversationId: string,
+    input: {
+      status?: ConversationStatus;
+      handoverReason?: string;
+      assignedUserId?: string;
+      feedback?: ConversationFeedback;
+      lastMessageAt?: Date;
+      endedAt?: Date;
+    },
+  ): Promise<ConversationRecord | null> {
+    const doc = await ConversationModel.findOneAndUpdate(
+      { _id: conversationId, organizationId, projectId },
+      { $set: input },
+      { new: true, runValidators: true },
+    );
+    return doc ? toConversationRecord(doc) : null;
+  }
+}
+
+export class MongooseMessageRepository implements MessageRepository {
+  async create(input: {
+    organizationId: string;
+    projectId: string;
+    conversationId: string;
+    senderType: MessageSenderType;
+    senderId?: string;
+    content: string;
+    citations?: MessageCitation[];
+    aiMetadata?: MessageAiMetadata;
+    idempotencyKey?: string;
+    replyToMessageId?: string;
+  }): Promise<MessageRecord> {
+    const doc = await MessageModel.create(input);
+    return toMessageRecord(doc);
+  }
+
+  async listByConversationInProject(
+    organizationId: string,
+    projectId: string,
+    conversationId: string,
+    limit: number = 100,
+  ): Promise<MessageRecord[]> {
+    const docs = await MessageModel.find({ organizationId, projectId, conversationId })
+      .sort({ createdAt: 1 })
+      .limit(limit);
+    return docs.map(toMessageRecord);
+  }
+
+  async findByIdempotencyKey(
+    organizationId: string,
+    projectId: string,
+    conversationId: string,
+    idempotencyKey: string,
+  ): Promise<MessageRecord | null> {
+    const doc = await MessageModel.findOne({
+      organizationId,
+      projectId,
+      conversationId,
+      idempotencyKey,
+    });
+    return doc ? toMessageRecord(doc) : null;
+  }
+
+  async findReplyToMessage(
+    organizationId: string,
+    projectId: string,
+    conversationId: string,
+    replyToMessageId: string,
+  ): Promise<MessageRecord | null> {
+    const doc = await MessageModel.findOne({
+      organizationId,
+      projectId,
+      conversationId,
+      replyToMessageId,
+    });
+    return doc ? toMessageRecord(doc) : null;
+  }
+}
+
+export class MongooseUsageRecordRepository implements UsageRecordRepository {
+  async recordIdempotent(input: UsageRecordInput): Promise<void> {
+    await UsageRecordModel.updateOne(
+      {
+        organizationId: input.organizationId,
+        metricType: input.metricType,
+        idempotencyKey: input.idempotencyKey,
+      },
+      { $setOnInsert: input },
+      { upsert: true },
+    );
+  }
+
+  async listByOrg(organizationId: string, limit: number = 100): Promise<UsageRecordInput[]> {
+    const docs = await UsageRecordModel.find({ organizationId })
+      .sort({ createdAt: -1 })
+      .limit(limit);
+    return docs.map((d) => ({
+      organizationId: d.organizationId.toString(),
+      projectId: d.projectId.toString(),
+      metricType: d.metricType,
+      quantity: d.quantity,
+      idempotencyKey: d.idempotencyKey,
+    }));
   }
 }
