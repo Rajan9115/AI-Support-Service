@@ -1,3 +1,5 @@
+import type { Logger } from "pino";
+import type { WebhookEventPayloadMap, WebhookEventType } from "@resolveai/shared";
 import { forbiddenError, notFoundError, validationError } from "../../errors/app-error.js";
 import type { ConversationChannel, ConversationFeedback } from "../../models/conversation.model.js";
 import type { MessageCitation } from "../../models/message.model.js";
@@ -22,6 +24,7 @@ import {
   INSUFFICIENT_EVIDENCE_MESSAGE,
   RagService,
 } from "../rag/rag.service.js";
+import type { WebhookDispatcher } from "../webhooks/webhook.service.js";
 
 export interface RuntimeServiceDeps {
   projects: ProjectRepository;
@@ -37,6 +40,8 @@ export interface RuntimeServiceDeps {
   ragService?: RagService;
   escalationPolicy: EscalationPolicyService;
   sessionSecret: string;
+  webhookDispatcher?: WebhookDispatcher;
+  logger?: Logger;
 }
 
 const RUNTIME_SESSION_TTL_SECONDS = 3600;
@@ -101,6 +106,7 @@ export class RuntimeService {
     assistantMessage: MessageRecord;
   }> {
     let conversation: ConversationRecord;
+    let conversationStarted = false;
     if (params.conversationId) {
       const existing = await this.deps.conversations.findByIdInProject(
         params.organizationId,
@@ -121,6 +127,7 @@ export class RuntimeService {
         endUserId: params.endUserId,
         channel: params.channel ?? "api",
       });
+      conversationStarted = true;
     }
 
     if (params.idempotencyKey) {
@@ -272,6 +279,18 @@ export class RuntimeService {
       aiMetadata.outputTokens,
     );
 
+    await this.emitChatWebhooks({
+      organizationId: params.organizationId,
+      projectId: params.projectId,
+      conversation: updatedConversation,
+      conversationStarted,
+      userMessage,
+      assistantMessage,
+      shouldEscalate,
+      escalationReason,
+      requestId: params.requestId,
+    });
+
     return {
       conversation: updatedConversation,
       userMessage,
@@ -299,6 +318,7 @@ export class RuntimeService {
       }
   > {
     let conversation: ConversationRecord;
+    let conversationStarted = false;
     if (params.conversationId) {
       const existing = await this.deps.conversations.findByIdInProject(
         params.organizationId,
@@ -319,6 +339,7 @@ export class RuntimeService {
         endUserId: params.endUserId,
         channel: params.channel ?? "api",
       });
+      conversationStarted = true;
     }
 
     yield { type: "meta", conversationId: conversation.id };
@@ -383,6 +404,17 @@ export class RuntimeService {
         )) ?? conversation;
 
       await this.recordChatUsage(params.organizationId, params.projectId, userMessage.id, 0, 0);
+      await this.emitChatWebhooks({
+        organizationId: params.organizationId,
+        projectId: params.projectId,
+        conversation: updatedConversation,
+        conversationStarted,
+        userMessage,
+        assistantMessage,
+        shouldEscalate: true,
+        escalationReason: escalation.reason ?? "ai_provider_unconfigured",
+        requestId: params.requestId,
+      });
       yield {
         type: "done",
         conversation: updatedConversation,
@@ -429,6 +461,17 @@ export class RuntimeService {
           },
         )) ?? conversation;
       await this.recordChatUsage(params.organizationId, params.projectId, userMessage.id, 0, 0);
+      await this.emitChatWebhooks({
+        organizationId: params.organizationId,
+        projectId: params.projectId,
+        conversation: updatedConversation,
+        conversationStarted,
+        userMessage,
+        assistantMessage,
+        shouldEscalate: true,
+        escalationReason: "insufficient_knowledge",
+        requestId: params.requestId,
+      });
       yield {
         type: "done",
         conversation: updatedConversation,
@@ -486,6 +529,16 @@ export class RuntimeService {
       )) ?? conversation;
 
     await this.recordChatUsage(params.organizationId, params.projectId, userMessage.id, 0, 0);
+    await this.emitChatWebhooks({
+      organizationId: params.organizationId,
+      projectId: params.projectId,
+      conversation: updatedConversation,
+      conversationStarted,
+      userMessage,
+      assistantMessage,
+      shouldEscalate: false,
+      requestId: params.requestId,
+    });
 
     yield {
       type: "done",
@@ -537,6 +590,18 @@ export class RuntimeService {
     if (!updated) {
       throw notFoundError("Conversation not found.");
     }
+    await this.emitWebhook(
+      organizationId,
+      projectId,
+      "feedback.submitted",
+      `evt_feedback_${conversationId}_${updated.updatedAt.getTime()}`,
+      {
+        conversationId,
+        rating: input.rating,
+        comment: input.comment,
+      },
+      "runtime-feedback",
+    );
     return updated;
   }
 
@@ -557,7 +622,101 @@ export class RuntimeService {
     if (!updated) {
       throw notFoundError("Conversation not found.");
     }
+    await this.emitWebhook(
+      organizationId,
+      projectId,
+      "conversation.closed",
+      `evt_conv_closed_${conversationId}`,
+      { conversationId },
+      "runtime-end",
+    );
     return updated;
+  }
+
+  private async emitChatWebhooks(params: {
+    organizationId: string;
+    projectId: string;
+    conversation: ConversationRecord;
+    conversationStarted: boolean;
+    userMessage: MessageRecord;
+    assistantMessage: MessageRecord;
+    shouldEscalate: boolean;
+    escalationReason?: string;
+    requestId: string;
+  }): Promise<void> {
+    if (!this.deps.webhookDispatcher) {
+      return;
+    }
+    if (params.conversationStarted) {
+      await this.emitWebhook(
+        params.organizationId,
+        params.projectId,
+        "conversation.started",
+        `evt_conv_start_${params.conversation.id}`,
+        {
+          conversationId: params.conversation.id,
+          channel: params.conversation.channel,
+          endUserId: params.conversation.endUserId,
+        },
+        params.requestId,
+      );
+    }
+
+    for (const msg of [params.userMessage, params.assistantMessage]) {
+      await this.emitWebhook(
+        params.organizationId,
+        params.projectId,
+        "message.created",
+        `evt_msg_${msg.id}`,
+        {
+          conversationId: params.conversation.id,
+          messageId: msg.id,
+          senderType: msg.senderType,
+          content: msg.content,
+        },
+        params.requestId,
+      );
+    }
+
+    if (params.shouldEscalate) {
+      await this.emitWebhook(
+        params.organizationId,
+        params.projectId,
+        "conversation.handover_requested",
+        `evt_handover_${params.conversation.id}_${params.assistantMessage.id}`,
+        {
+          conversationId: params.conversation.id,
+          reason: params.escalationReason,
+          assignedUserId: params.conversation.assignedUserId,
+        },
+        params.requestId,
+      );
+    }
+  }
+
+  private async emitWebhook<TType extends WebhookEventType>(
+    organizationId: string,
+    projectId: string,
+    eventType: TType,
+    eventId: string,
+    data: WebhookEventPayloadMap[TType],
+    requestId: string,
+  ): Promise<void> {
+    if (!this.deps.webhookDispatcher) {
+      return;
+    }
+    try {
+      await this.deps.webhookDispatcher.dispatchEvent({
+        organizationId,
+        projectId,
+        eventType,
+        eventId,
+        data,
+        requestId,
+      });
+    } catch (err) {
+      this.deps.logger?.warn({ err, eventType, projectId }, "Failed to dispatch webhook event");
+    }
   }
 
   private async recordChatUsage(
