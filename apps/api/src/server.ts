@@ -48,6 +48,7 @@ async function startServer(): Promise<void> {
       projects: v1.projectRouter,
       knowledgeBases: v1.knowledgeBaseRouter,
       documents: v1.documentRouter,
+      runtime: v1.runtimeRouter,
     },
   });
 
