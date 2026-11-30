@@ -1,5 +1,6 @@
 import type { Logger } from "pino";
 import { createLogger } from "./infrastructure/logger/logger.js";
+import { noopRealtimeEmitter, type RealtimeEmitter } from "./infrastructure/realtime/socket.js";
 import {
   LocalPrivateObjectStorage,
   type ObjectStorageAdapter,
@@ -26,6 +27,8 @@ import { createProjectRouter } from "./modules/projects/project.routes.js";
 import { RagService } from "./modules/rag/rag.service.js";
 import { createRuntimeRouter } from "./modules/runtime/runtime.routes.js";
 import { RuntimeService } from "./modules/runtime/runtime.service.js";
+import { createSupportRouters } from "./modules/support/support.routes.js";
+import { SupportService } from "./modules/support/support.service.js";
 import type { AiProvider } from "./providers/ai.provider.js";
 import {
   MongooseAgentRepository,
@@ -40,6 +43,7 @@ import {
   MongooseProjectRepository,
   MongoosePromptVersionRepository,
   MongooseSessionRepository,
+  MongooseTicketRepository,
   MongooseToolDefinitionRepository,
   MongooseUsageRecordRepository,
   MongooseUserRepository,
@@ -61,6 +65,7 @@ import type {
   ProjectRepository,
   PromptVersionRepository,
   SessionRepository,
+  TicketRepository,
   ToolDefinitionRepository,
   UsageRecordRepository,
   UserRepository,
@@ -82,6 +87,7 @@ export interface CoreRepositories {
   conversations: ConversationRepository;
   messages: MessageRepository;
   usageRecords: UsageRecordRepository;
+  tickets: TicketRepository;
 }
 
 export function createMongooseRepositories(): CoreRepositories {
@@ -101,6 +107,7 @@ export function createMongooseRepositories(): CoreRepositories {
     conversations: new MongooseConversationRepository(),
     messages: new MongooseMessageRepository(),
     usageRecords: new MongooseUsageRecordRepository(),
+    tickets: new MongooseTicketRepository(),
   };
 }
 
@@ -113,6 +120,7 @@ export function createV1Modules(params: {
   aiProvider?: AiProvider;
   vectorSearch?: VectorSearchRepository;
   logger?: Logger;
+  realtime?: RealtimeEmitter;
 }) {
   const { repositories } = params;
 
@@ -252,6 +260,21 @@ export function createV1Modules(params: {
 
   const agentRouter = createAgentRouter({ agentService });
 
+  const supportService = new SupportService({
+    conversations: repositories.conversations,
+    messages: repositories.messages,
+    tickets: repositories.tickets,
+    organizations: repositories.organizations,
+    auditLogs: repositories.auditLogs,
+    realtime: params.realtime ?? noopRealtimeEmitter,
+  });
+
+  const supportRouters = createSupportRouters({
+    supportService,
+    requireAuth,
+    requireTenant,
+  });
+
   return {
     authService,
     organizationService,
@@ -259,6 +282,7 @@ export function createV1Modules(params: {
     knowledgeBaseService,
     agentService,
     runtimeService,
+    supportService,
     toolRegistry,
     ragService,
     authRouter: createAuthRouter({
@@ -292,5 +316,7 @@ export function createV1Modules(params: {
       runtimeService,
       requireRuntimeAuth,
     }),
+    conversationsRouter: supportRouters.conversationsRouter,
+    ticketsRouter: supportRouters.ticketsRouter,
   };
 }
