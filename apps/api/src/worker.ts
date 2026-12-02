@@ -1,5 +1,5 @@
 import { UnrecoverableError, Worker } from "bullmq";
-import { loadApiEnv } from "./config/env.js";
+import { loadApiEnv, loadProcessEnvFromDotEnv } from "./config/env.js";
 import { AppError } from "./errors/app-error.js";
 import { createMongoLifecycle } from "./infrastructure/database/mongo.js";
 import { createLogger } from "./infrastructure/logger/logger.js";
@@ -29,6 +29,7 @@ import {
 } from "./repositories/mongoose.repositories.js";
 
 async function startWorker(): Promise<void> {
+  loadProcessEnvFromDotEnv();
   const env = loadApiEnv();
   const logger = createLogger(env.LOG_LEVEL);
   const mongo = createMongoLifecycle(env.MONGODB_URI, logger);

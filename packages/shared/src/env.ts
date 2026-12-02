@@ -38,3 +38,74 @@ export function parseEnv<T extends z.ZodTypeAny>(
   }
   return result.data;
 }
+
+const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+function parseDotEnvValue(rawValue: string): string {
+  const trimmedStart = rawValue.trimStart();
+  if (trimmedStart.length === 0) {
+    return "";
+  }
+
+  const firstChar = trimmedStart[0];
+  if (firstChar === '"' || firstChar === "'") {
+    let escaped = false;
+    let out = "";
+    for (let i = 1; i < trimmedStart.length; i++) {
+      const ch = trimmedStart[i]!;
+      if (firstChar === '"' && escaped) {
+        if (ch === "n") out += "\n";
+        else if (ch === "r") out += "\r";
+        else if (ch === "t") out += "\t";
+        else out += ch;
+        escaped = false;
+        continue;
+      }
+      if (firstChar === '"' && ch === "\\") {
+        escaped = true;
+        continue;
+      }
+      if (ch === firstChar) {
+        return out;
+      }
+      out += ch;
+    }
+    return trimmedStart.slice(1).trimEnd();
+  }
+
+  // Strip trailing comments preceded by whitespace while keeping inline '#' in URLs/secrets
+  const commentMatch = /\s+#.*$/.exec(trimmedStart);
+  const withoutComment = commentMatch ? trimmedStart.slice(0, commentMatch.index) : trimmedStart;
+  return withoutComment.trim();
+}
+
+/**
+ * Parses `.env` file contents into key/value pairs without mutating `process.env`.
+ */
+export function parseDotEnv(rawContent: string): Record<string, string> {
+  const cleaned = rawContent.startsWith("\uFEFF") ? rawContent.slice(1) : rawContent;
+  const parsed: Record<string, string> = {};
+
+  for (const rawLine of cleaned.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (trimmed.length === 0 || trimmed.startsWith("#")) {
+      continue;
+    }
+
+    const line = trimmed.startsWith("export ") ? trimmed.slice(7).trimStart() : trimmed;
+    const eqIndex = line.indexOf("=");
+    if (eqIndex <= 0) {
+      continue;
+    }
+
+    const key = line.slice(0, eqIndex).trim();
+    if (!ENV_KEY_PATTERN.test(key)) {
+      continue;
+    }
+
+    const rawValue = line.slice(eqIndex + 1);
+    parsed[key] = parseDotEnvValue(rawValue);
+  }
+
+  return parsed;
+}
