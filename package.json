@@ -11,7 +11,8 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "npm run dev --workspaces --if-present",
+    "dev": "node scripts/dev.mjs",
+    "dev:no-worker": "node scripts/dev.mjs --no-worker",
     "build": "npm run build --workspace=@resolveai/shared && npm run build --workspace=@resolveai/sdk && npm run build --workspace=@resolveai/widget && npm run build --workspace=@resolveai/api && npm run build --workspace=@resolveai/dashboard",
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run build --workspace=@resolveai/shared && npm run build --workspace=@resolveai/sdk && npm run typecheck --workspaces --if-present",

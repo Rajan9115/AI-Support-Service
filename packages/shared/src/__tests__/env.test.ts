@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apiEnvSchema, ERROR_CODES, parseEnv } from "../index.js";
+import { apiEnvSchema, ERROR_CODES, parseDotEnv, parseEnv } from "../index.js";
 
 describe("shared foundation", () => {
   it("validates valid api environment configuration", () => {
@@ -22,5 +22,45 @@ describe("shared foundation", () => {
   it("exports standard error codes", () => {
     expect(ERROR_CODES.VALIDATION_ERROR).toBe("VALIDATION_ERROR");
     expect(ERROR_CODES.INTERNAL_ERROR).toBe("INTERNAL_ERROR");
+  });
+
+  it("parses .env contents with BOM, quotes, inline URLs, and comments", () => {
+    const raw = [
+      "\uFEFF# comment",
+      "NODE_ENV=development",
+      "export PORT=4000 # trailing comment",
+      'MONGODB_URI="mongodb+srv://user:p#1@cluster.example/resolveai?retryWrites=true"',
+      "SINGLE='hello world'",
+      "GEMINI_API_KEY=",
+      "INVALID-KEY=ignored",
+    ].join("\r\n");
+
+    expect(parseDotEnv(raw)).toEqual({
+      NODE_ENV: "development",
+      PORT: "4000",
+      MONGODB_URI: "mongodb+srv://user:p#1@cluster.example/resolveai?retryWrites=true",
+      SINGLE: "hello world",
+      GEMINI_API_KEY: "",
+    });
+  });
+
+  it("parses .env contents with BOM, quotes, inline URLs, and comments", () => {
+    const raw = [
+      "\uFEFF# comment",
+      "NODE_ENV=development",
+      "export PORT=4000 # trailing comment",
+      'MONGODB_URI="mongodb+srv://user:p#1@cluster.example/resolveai?retryWrites=true"',
+      "SINGLE='hello world'",
+      "GEMINI_API_KEY=",
+      "INVALID-KEY=ignored",
+    ].join("\r\n");
+
+    expect(parseDotEnv(raw)).toEqual({
+      NODE_ENV: "development",
+      PORT: "4000",
+      MONGODB_URI: "mongodb+srv://user:p#1@cluster.example/resolveai?retryWrites=true",
+      SINGLE: "hello world",
+      GEMINI_API_KEY: "",
+    });
   });
 });

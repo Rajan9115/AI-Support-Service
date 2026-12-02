@@ -1,6 +1,6 @@
 import type { Server } from "node:http";
 import { createApp } from "./app.js";
-import { getAllowedDashboardOrigins, loadApiEnv } from "./config/env.js";
+import { getAllowedDashboardOrigins, loadApiEnv, loadProcessEnvFromDotEnv } from "./config/env.js";
 import { createMongooseRepositories, createV1Modules } from "./container.js";
 import { createMongoLifecycle } from "./infrastructure/database/mongo.js";
 import { createLogger } from "./infrastructure/logger/logger.js";
@@ -16,6 +16,7 @@ import { BullMqWebhookQueue } from "./modules/webhooks/webhook.queue.js";
 import { GeminiAiProvider } from "./providers/gemini.provider.js";
 
 async function startServer(): Promise<void> {
+  loadProcessEnvFromDotEnv();
   const env = loadApiEnv();
   const logger = createLogger(env.LOG_LEVEL);
   const mongo = createMongoLifecycle(env.MONGODB_URI, logger);
