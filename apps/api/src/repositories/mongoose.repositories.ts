@@ -114,6 +114,12 @@ import type {
   WebhookRepository,
 } from "./types.js";
 
+function omitUndefined<T extends Record<string, unknown>>(obj: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(obj).filter(([, value]) => value !== undefined),
+  ) as Partial<T>;
+}
+
 function toUserRecord(doc: UserDocument): UserRecord {
   return {
     id: doc._id.toString(),
@@ -543,7 +549,7 @@ export class MongooseKnowledgeBaseRepository implements KnowledgeBaseRepository 
     embeddingModel?: string;
     embeddingDimensions?: number;
   }): Promise<KnowledgeBaseRecord> {
-    const doc = await KnowledgeBaseModel.create(input);
+    const doc = await KnowledgeBaseModel.create(omitUndefined(input));
     return toKnowledgeBaseRecord(doc);
   }
 
@@ -827,7 +833,7 @@ export class MongooseAgentRepository implements AgentRepository {
   }): Promise<AgentRecord> {
     const doc = await AgentModel.findOneAndUpdate(
       { organizationId: input.organizationId, projectId: input.projectId },
-      { $set: input },
+      { $set: omitUndefined(input) },
       { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
     );
     return toAgentRecord(doc);

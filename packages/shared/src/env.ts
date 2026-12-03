@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+export const DEFAULT_GEMINI_EMBEDDING_MODEL = "gemini-embedding-001";
+export const DEFAULT_EMBEDDING_DIMENSIONS = 768;
+
 export const nodeEnvSchema = z.enum(["development", "test", "staging", "production"]);
 
 export const apiEnvSchema = z.object({
@@ -10,8 +14,8 @@ export const apiEnvSchema = z.object({
   SESSION_SECRET: z.string().min(32, "SESSION_SECRET must be at least 32 characters"),
   ALLOWED_DASHBOARD_ORIGINS: z.string().default("http://localhost:3000"),
   GEMINI_API_KEY: z.string().optional(),
-  GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
-  GEMINI_EMBEDDING_MODEL: z.string().default("text-embedding-004"),
+  GEMINI_MODEL: z.string().default(DEFAULT_GEMINI_MODEL),
+  GEMINI_EMBEDDING_MODEL: z.string().default(DEFAULT_GEMINI_EMBEDDING_MODEL),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
   METRICS_TOKEN: z.string().optional(),
 });

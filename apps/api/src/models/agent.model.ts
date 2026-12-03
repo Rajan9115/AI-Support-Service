@@ -1,4 +1,5 @@
 import { Schema, model, type Document, type Types } from "mongoose";
+import { DEFAULT_GEMINI_MODEL } from "@resolveai/shared";
 
 export type AgentTone = "professional" | "friendly" | "concise" | "empathetic";
 
@@ -32,7 +33,7 @@ const agentSchema = new Schema<AgentDocument>(
     projectId: { type: Schema.Types.ObjectId, ref: "Project", required: true },
     name: { type: String, required: true, trim: true },
     activePromptVersionId: { type: Schema.Types.ObjectId, ref: "PromptVersion" },
-    modelName: { type: String, required: true, default: "gemini-2.5-flash" },
+    modelName: { type: String, required: true, default: DEFAULT_GEMINI_MODEL },
     temperature: { type: Number, required: true, default: 0.2, min: 0, max: 1 },
     maxTokens: { type: Number, required: true, default: 1024, min: 64, max: 4096 },
     ragTopK: { type: Number, required: true, default: 5, min: 1, max: 20 },

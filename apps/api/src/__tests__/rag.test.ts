@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { DEFAULT_GEMINI_EMBEDDING_MODEL, DEFAULT_GEMINI_MODEL } from "@resolveai/shared";
 import { describe, expect, it } from "vitest";
 import { createLogger } from "../infrastructure/logger/logger.js";
 import { evaluateRagDataset } from "../modules/rag/rag.evaluator.js";
@@ -30,13 +31,13 @@ function keywordVector(text: string): number[] {
 function createFakeAiProvider(overrides?: Partial<AiProvider>): AiProvider {
   return {
     providerName: "gemini-fake",
-    defaultModel: "gemini-2.5-flash",
-    model: "text-embedding-004",
+    defaultModel: DEFAULT_GEMINI_MODEL,
+    model: DEFAULT_GEMINI_EMBEDDING_MODEL,
     dimensions: 768,
     async embedTexts(texts) {
       return {
         embeddings: texts.map(keywordVector),
-        model: "text-embedding-004",
+        model: DEFAULT_GEMINI_EMBEDDING_MODEL,
         dimensions: 768,
       };
     },
@@ -48,7 +49,7 @@ function createFakeAiProvider(overrides?: Partial<AiProvider>): AiProvider {
           : "Based on our documentation, orders ship in 2 business days.",
         toolCalls: [],
         provider: "gemini-fake",
-        model: request.model ?? "gemini-2.5-flash",
+        model: request.model ?? DEFAULT_GEMINI_MODEL,
         usage: { inputTokens: 120, outputTokens: 20, totalTokens: 140 },
         latencyMs: 15,
       };
@@ -122,7 +123,7 @@ describe("Phase 6: Gemini Provider, Vector Search Isolation, RAG, and Evaluation
         content: "Refunds are allowed within 30 days of purchase.",
         tokenCount: 10,
         embedding: keywordVector("refund"),
-        embeddingModel: "text-embedding-004",
+        embeddingModel: DEFAULT_GEMINI_EMBEDDING_MODEL,
         metadata: { title: "Refund Policy" },
         createdAt: new Date(),
       },
@@ -136,7 +137,7 @@ describe("Phase 6: Gemini Provider, Vector Search Isolation, RAG, and Evaluation
         content: "Unmapped secret refund override.",
         tokenCount: 6,
         embedding: keywordVector("refund unmapped"),
-        embeddingModel: "text-embedding-004",
+        embeddingModel: DEFAULT_GEMINI_EMBEDDING_MODEL,
         metadata: { title: "Unmapped" },
         createdAt: new Date(),
       },
@@ -150,7 +151,7 @@ describe("Phase 6: Gemini Provider, Vector Search Isolation, RAG, and Evaluation
         content: "Org B confidential refund policy.",
         tokenCount: 6,
         embedding: keywordVector("refund other-tenant"),
-        embeddingModel: "text-embedding-004",
+        embeddingModel: DEFAULT_GEMINI_EMBEDDING_MODEL,
         metadata: { title: "Org B Secret" },
         createdAt: new Date(),
       },
@@ -255,7 +256,7 @@ describe("Phase 6: Gemini Provider, Vector Search Isolation, RAG, and Evaluation
         content: "Customers may request a refund within 30 days.",
         tokenCount: 9,
         embedding: keywordVector("refund"),
-        embeddingModel: "text-embedding-004",
+        embeddingModel: DEFAULT_GEMINI_EMBEDDING_MODEL,
         metadata: { title: "Refund Policy" },
         createdAt: new Date(),
       },

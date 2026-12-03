@@ -1,5 +1,10 @@
 import { GoogleGenAI, type Content, type FunctionDeclaration } from "@google/genai";
 import {
+  DEFAULT_EMBEDDING_DIMENSIONS,
+  DEFAULT_GEMINI_EMBEDDING_MODEL,
+  DEFAULT_GEMINI_MODEL,
+} from "@resolveai/shared";
+import {
   aiProviderError,
   type AiMessage,
   type AiProvider,
@@ -99,9 +104,9 @@ export class GeminiAiProvider implements AiProvider {
       });
     }
     this.client = new GoogleGenAI({ apiKey: options.apiKey });
-    this.defaultModel = options.defaultModel ?? "gemini-2.5-flash";
-    this.model = options.embeddingModel ?? "text-embedding-004";
-    this.dimensions = options.embeddingDimensions ?? 768;
+    this.defaultModel = options.defaultModel ?? DEFAULT_GEMINI_MODEL;
+    this.model = options.embeddingModel ?? DEFAULT_GEMINI_EMBEDDING_MODEL;
+    this.dimensions = options.embeddingDimensions ?? DEFAULT_EMBEDDING_DIMENSIONS;
     this.defaultTimeoutMs = options.defaultTimeoutMs ?? 20_000;
   }
 

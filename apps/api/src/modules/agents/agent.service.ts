@@ -28,6 +28,7 @@ export interface AgentServiceDeps {
   ragService?: RagService;
   toolRegistry: GovernedToolRegistry;
   escalationPolicy: EscalationPolicyService;
+  defaultModelName?: string;
 }
 
 export interface AgentOrchestrationResult {
@@ -87,7 +88,7 @@ export class AgentService {
       organizationId,
       projectId,
       name: input.name,
-      modelName: input.modelName,
+      modelName: input.modelName ?? (!existing ? this.deps.defaultModelName : undefined),
       temperature: input.temperature,
       maxTokens: input.maxTokens,
       ragTopK: input.ragTopK,

@@ -1,4 +1,9 @@
 import { randomUUID } from "node:crypto";
+import {
+  DEFAULT_EMBEDDING_DIMENSIONS,
+  DEFAULT_GEMINI_EMBEDDING_MODEL,
+  DEFAULT_GEMINI_MODEL,
+} from "@resolveai/shared";
 import type { CoreRepositories } from "../container.js";
 import type { UsageMetricType } from "../models/usage-record.model.js";
 import type {
@@ -320,8 +325,8 @@ export function createInMemoryRepositories(): CoreRepositories & {
           organizationId: input.organizationId,
           name: input.name,
           description: input.description,
-          embeddingModel: input.embeddingModel ?? "text-embedding-004",
-          embeddingDimensions: input.embeddingDimensions ?? 768,
+          embeddingModel: input.embeddingModel ?? DEFAULT_GEMINI_EMBEDDING_MODEL,
+          embeddingDimensions: input.embeddingDimensions ?? DEFAULT_EMBEDDING_DIMENSIONS,
           indexVersion: 1,
           status: "active",
           createdAt: now,
@@ -505,7 +510,7 @@ export function createInMemoryRepositories(): CoreRepositories & {
           projectId: input.projectId,
           name: input.name,
           activePromptVersionId: input.activePromptVersionId,
-          modelName: input.modelName ?? "gemini-2.5-flash",
+          modelName: input.modelName ?? DEFAULT_GEMINI_MODEL,
           temperature: input.temperature ?? 0.2,
           maxTokens: input.maxTokens ?? 1024,
           ragTopK: input.ragTopK ?? 5,

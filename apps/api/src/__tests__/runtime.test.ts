@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { DEFAULT_GEMINI_EMBEDDING_MODEL, DEFAULT_GEMINI_MODEL } from "@resolveai/shared";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../app.js";
@@ -24,13 +25,13 @@ function createHarness() {
 
   const fakeAi: AiProvider = {
     providerName: "gemini-fake",
-    defaultModel: "gemini-2.5-flash",
-    model: "text-embedding-004",
+    defaultModel: DEFAULT_GEMINI_MODEL,
+    model: DEFAULT_GEMINI_EMBEDDING_MODEL,
     dimensions: 768,
     async embedTexts(texts) {
       return {
         embeddings: texts.map(() => [1, ...new Array<number>(767).fill(0)]),
-        model: "text-embedding-004",
+        model: DEFAULT_GEMINI_EMBEDDING_MODEL,
         dimensions: 768,
       };
     },
@@ -39,7 +40,7 @@ function createHarness() {
         text: "Refunds are eligible within 30 days of purchase.",
         toolCalls: [],
         provider: "gemini-fake",
-        model: req.model ?? "gemini-2.5-flash",
+        model: req.model ?? DEFAULT_GEMINI_MODEL,
         usage: { inputTokens: 100, outputTokens: 15, totalTokens: 115 },
         latencyMs: 10,
       };
@@ -133,7 +134,7 @@ describe("Phase 8: Runtime Sessions, Chat Persistence, Idempotency, Streaming, a
       content: "Refunds are eligible within 30 days of purchase.",
       tokenCount: 9,
       embedding: [1, ...new Array<number>(767).fill(0)],
-      embeddingModel: "text-embedding-004",
+      embeddingModel: DEFAULT_GEMINI_EMBEDDING_MODEL,
       metadata: { title: "Refunds" },
       createdAt: new Date(),
     });
@@ -254,7 +255,7 @@ describe("Phase 8: Runtime Sessions, Chat Persistence, Idempotency, Streaming, a
       content: "Refunds are eligible within 30 days.",
       tokenCount: 6,
       embedding: [1, ...new Array<number>(767).fill(0)],
-      embeddingModel: "text-embedding-004",
+      embeddingModel: DEFAULT_GEMINI_EMBEDDING_MODEL,
       metadata: { title: "Refunds" },
       createdAt: new Date(),
     });
