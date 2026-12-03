@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { apiEnvSchema, ERROR_CODES, parseDotEnv, parseEnv } from "../index.js";
+import {
+  apiEnvSchema,
+  DEFAULT_EMBEDDING_DIMENSIONS,
+  DEFAULT_GEMINI_EMBEDDING_MODEL,
+  DEFAULT_GEMINI_MODEL,
+  ERROR_CODES,
+  parseDotEnv,
+  parseEnv,
+} from "../index.js";
 
 describe("shared foundation", () => {
   it("validates valid api environment configuration", () => {
@@ -13,6 +21,9 @@ describe("shared foundation", () => {
 
     expect(parsed.PORT).toBe(4000);
     expect(parsed.NODE_ENV).toBe("test");
+    expect(parsed.GEMINI_MODEL).toBe(DEFAULT_GEMINI_MODEL);
+    expect(parsed.GEMINI_EMBEDDING_MODEL).toBe(DEFAULT_GEMINI_EMBEDDING_MODEL);
+    expect(DEFAULT_EMBEDDING_DIMENSIONS).toBe(768);
   });
 
   it("throws a descriptive error when required environment variables are missing", () => {

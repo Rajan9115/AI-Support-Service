@@ -199,6 +199,8 @@ export function createV1Modules(params: {
     storage,
     auditLogs: repositories.auditLogs,
     ingestionQueue: params.ingestionQueue,
+    defaultEmbeddingModel: params.aiProvider?.model,
+    defaultEmbeddingDimensions: params.aiProvider?.dimensions,
   });
 
   const logger = params.logger ?? createLogger("info");
@@ -256,6 +258,7 @@ export function createV1Modules(params: {
     ragService,
     toolRegistry,
     escalationPolicy,
+    defaultModelName: params.aiProvider?.defaultModel,
   });
 
   const runtimeService = new RuntimeService({

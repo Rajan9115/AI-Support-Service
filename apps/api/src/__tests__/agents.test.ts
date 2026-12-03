@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { DEFAULT_GEMINI_EMBEDDING_MODEL, DEFAULT_GEMINI_MODEL } from "@resolveai/shared";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../app.js";
@@ -18,19 +19,21 @@ import { createInMemoryRepositories } from "./in-memory-repositories.js";
 
 const TEST_SECRET = "test-session-secret-must-be-at-least-32-chars";
 
-function createHarness() {
+function createHarness(aiOverrides?: { defaultModel?: string; embeddingModel?: string }) {
   const repositories = createInMemoryRepositories();
   const chunks: DocumentChunkRecord[] = [];
+  const defaultChatModel = aiOverrides?.defaultModel ?? DEFAULT_GEMINI_MODEL;
+  const defaultEmbedModel = aiOverrides?.embeddingModel ?? DEFAULT_GEMINI_EMBEDDING_MODEL;
 
   const fakeAi: AiProvider = {
     providerName: "gemini-fake",
-    defaultModel: "gemini-2.5-flash",
-    model: "text-embedding-004",
+    defaultModel: defaultChatModel,
+    model: defaultEmbedModel,
     dimensions: 768,
     async embedTexts(texts) {
       return {
         embeddings: texts.map(() => [1, ...new Array<number>(767).fill(0)]),
-        model: "text-embedding-004",
+        model: defaultEmbedModel,
         dimensions: 768,
       };
     },
@@ -39,7 +42,7 @@ function createHarness() {
         text: "Support hours are 9am-5pm UTC.",
         toolCalls: [],
         provider: "gemini-fake",
-        model: req.model ?? "gemini-2.5-flash",
+        model: req.model ?? defaultChatModel,
         usage: { inputTokens: 80, outputTokens: 12, totalTokens: 92 },
         latencyMs: 5,
       };
@@ -247,7 +250,7 @@ describe("Phase 7: Agent Configuration, Prompt Versioning, Governed Tools, and E
       content: "Support hours are 9am-5pm UTC.",
       tokenCount: 6,
       embedding: [1, ...new Array<number>(767).fill(0)],
-      embeddingModel: "text-embedding-004",
+      embeddingModel: DEFAULT_GEMINI_EMBEDDING_MODEL,
       metadata: { title: "Hours" },
       createdAt: new Date(),
     });
@@ -281,5 +284,46 @@ describe("Phase 7: Agent Configuration, Prompt Versioning, Governed Tools, and E
     // Org B cannot access Org A's agent config
     const crossAgent = await orgBAgent.get(`/v1/projects/${projectId}/agent`);
     expect(crossAgent.status).toBe(404);
+  });
+
+  it("propagates env-configured Gemini models into new agents and KBs without overwriting explicit model selections", async () => {
+    const customModel = "gemini-3.6-flash";
+    const customEmbedModel = "gemini-embedding-2";
+    const { app } = createHarness({ defaultModel: customModel, embeddingModel: customEmbedModel });
+    const agent = request.agent(app);
+
+    await agent.post("/v1/auth/register").send({
+      email: "owner-env@example.com",
+      password: "Password123!",
+      name: "Env Owner",
+      organizationName: "Env Org",
+    });
+
+    const projRes = await agent.post("/v1/projects").send({ name: "Env Proj", slug: "env-proj" });
+    const projectId = projRes.body.data.id as string;
+
+    const kbRes = await agent.post("/v1/knowledge-bases").send({ name: "Env KB" });
+    expect(kbRes.status).toBe(201);
+    expect(kbRes.body.data.embeddingModel).toBe(customEmbedModel);
+
+    // Dashboard omits modelName -> picks up configured AI default model
+    const initAgentRes = await agent
+      .post(`/v1/projects/${projectId}/agent`)
+      .send({ name: "Support Bot", tone: "friendly" });
+    expect(initAgentRes.status).toBe(200);
+    expect(initAgentRes.body.data.modelName).toBe(customModel);
+
+    // Explicit per-project modelName update is preserved on subsequent tone-only updates
+    const overrideRes = await agent
+      .post(`/v1/projects/${projectId}/agent`)
+      .send({ name: "Support Bot", modelName: "gemini-3.5-flash" });
+    expect(overrideRes.status).toBe(200);
+    expect(overrideRes.body.data.modelName).toBe("gemini-3.5-flash");
+
+    const toneOnlyRes = await agent
+      .post(`/v1/projects/${projectId}/agent`)
+      .send({ name: "Support Bot", tone: "concise" });
+    expect(toneOnlyRes.status).toBe(200);
+    expect(toneOnlyRes.body.data.modelName).toBe("gemini-3.5-flash");
   });
 });

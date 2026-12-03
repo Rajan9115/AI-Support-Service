@@ -25,6 +25,8 @@ export interface KnowledgeBaseServiceDeps {
   storage: ObjectStorageAdapter;
   auditLogs: AuditLogRepository;
   ingestionQueue?: IngestionQueueAdapter;
+  defaultEmbeddingModel?: string;
+  defaultEmbeddingDimensions?: number;
 }
 
 export class KnowledgeBaseService {
@@ -40,6 +42,8 @@ export class KnowledgeBaseService {
       organizationId,
       name: input.name,
       description: input.description,
+      embeddingModel: this.deps.defaultEmbeddingModel,
+      embeddingDimensions: this.deps.defaultEmbeddingDimensions,
     });
 
     await this.deps.auditLogs.record({
